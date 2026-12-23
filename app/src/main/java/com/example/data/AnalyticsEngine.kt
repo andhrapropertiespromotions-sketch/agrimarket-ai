@@ -1,0 +1,496 @@
+package com.example.data
+
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.sqrt
+
+data class DescriptiveStats(
+    val count: Int,
+    val mean: Double,
+    val median: Double,
+    val stdDev: Double,
+    val variance: Double,
+    val min: Double,
+    val max: Double,
+    val q1: Double,
+    val q3: Double,
+    val iqr: Double,
+    val coeffOfVariationPct: Double,
+    val skewness: Double
+)
+
+data class RegressionResult(
+    val slope: Double,
+    val intercept: Double,
+    val rSquared: Double,
+    val pearsonR: Double
+)
+
+data class AnomalyPoint(
+    val date: String,
+    val price: Double,
+    val zScore: Double,
+    val severity: String,
+    val reason: String
+)
+
+data class SupplyDemandSummary(
+    val supplyIndex: Double,
+    val recentArrivalsAvg: Double,
+    val baselineArrivalsAvg: Double,
+    val priceTrendPct: Double,
+    val signalTitle: String,
+    val signalDetail: String,
+    val quadrant: String
+)
+
+data class ForecastPoint(
+    val dayOffset: Int,
+    val date: String,
+    val predicted: Double,
+    val lowerBound: Double,
+    val upperBound: Double
+)
+
+data class ModelBenchmark(
+    val modelName: String,
+    val role: String,
+    val mae: Double,
+    val rmse: Double,
+    val smapePct: Double,
+    val intervalCoveragePct: Double?
+)
+
+data class ForecastBundle(
+    val horizonDays: Int,
+    val points: List<ForecastPoint>,
+    val benchmarks: List<ModelBenchmark>,
+    val trendDirection: String,
+    val expectedChangePct: Double,
+    val methodologyNote: String
+)
+
+data class ProfitBreakdown(
+    val gross: Double,
+    val commissionAmount: Double,
+    val marketFee: Double,
+    val transport: Double,
+    val packing: Double,
+    val storage: Double,
+    val netIncome: Double,
+    val profit: Double
+)
+
+data class StoreOrSellResult(
+    val sellNowValue: Double,
+    val storeLaterValue: Double,
+    val netGain: Double,
+    val recommendation: String
+)
+
+data class SoilFinding(
+    val parameter: String,
+    val measured: Double,
+    val rangeLabel: String,
+    val status: String,
+    val note: String
+)
+
+data class SoilRuleEvaluation(
+    val findings: List<SoilFinding>,
+    val retestRecommended: Boolean,
+    val ageDays: Long
+)
+
+object AnalyticsEngine {
+
+    fun descriptiveStats(values: List<Double>): DescriptiveStats {
+        if (values.isEmpty()) {
+            return DescriptiveStats(0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        }
+        val sorted = values.sorted()
+        val n = sorted.size
+        val mean = sorted.average()
+        val median = percentile(sorted, 50.0)
+        val variance = if (n > 1) sorted.sumOf { (it - mean).pow(2) } / (n - 1) else 0.0
+        val std = sqrt(variance)
+        val q1 = percentile(sorted, 25.0)
+        val q3 = percentile(sorted, 75.0)
+        val iqr = q3 - q1
+        val cv = if (mean != 0.0) (std / abs(mean)) * 100.0 else 0.0
+        val skew = if (n >= 3 && std > 0.0) {
+            sorted.sumOf { ((it - mean) / std).pow(3) } * n / ((n - 1) * (n - 2))
+        } else 0.0
+        return DescriptiveStats(
+            count = n,
+            mean = mean,
+            median = median,
+            stdDev = std,
+            variance = variance,
+            min = sorted.first(),
+            max = sorted.last(),
+            q1 = q1,
+            q3 = q3,
+            iqr = iqr,
+            coeffOfVariationPct = cv,
+            skewness = skew
+        )
+    }
+
+    private fun percentile(sorted: List<Double>, p: Double): Double {
+        if (sorted.isEmpty()) return 0.0
+        if (sorted.size == 1) return sorted.first()
+        val idx = (p / 100.0) * (sorted.size - 1)
+        val lo = idx.toInt()
+        val hi = (lo + 1).coerceAtMost(sorted.lastIndex)
+        val frac = idx - lo
+        return sorted[lo] + frac * (sorted[hi] - sorted[lo])
+    }
+
+    fun pearsonCorrelation(xs: List<Double>, ys: List<Double>): Double {
+        val n = minOf(xs.size, ys.size)
+        if (n < 3) return 0.0
+        val mx = xs.take(n).average()
+        val my = ys.take(n).average()
+        var num = 0.0
+        var dx2 = 0.0
+        var dy2 = 0.0
+        for (i in 0 until n) {
+            val dx = xs[i] - mx
+            val dy = ys[i] - my
+            num += dx * dy
+            dx2 += dx * dx
+            dy2 += dy * dy
+        }
+        val denom = sqrt(dx2 * dy2)
+        return if (denom == 0.0) 0.0 else (num / denom).coerceIn(-1.0, 1.0)
+    }
+
+    fun linearRegression(xs: List<Double>, ys: List<Double>): RegressionResult {
+        val n = minOf(xs.size, ys.size)
+        if (n < 3) return RegressionResult(0.0, 0.0, 0.0, 0.0)
+        val mx = xs.take(n).average()
+        val my = ys.take(n).average()
+        var num = 0.0
+        var denom = 0.0
+        for (i in 0 until n) {
+            val dx = xs[i] - mx
+            num += dx * (ys[i] - my)
+            denom += dx * dx
+        }
+        val slope = if (denom == 0.0) 0.0 else num / denom
+        val intercept = my - slope * mx
+        val r = pearsonCorrelation(xs, ys)
+        return RegressionResult(slope, intercept, r * r, r)
+    }
+
+    fun detectAnomalies(series: List<PriceSeriesPoint>): List<AnomalyPoint> {
+        if (series.size < 8) return emptyList()
+        val prices = series.map { it.modalPrice }
+        val stats = descriptiveStats(prices)
+        val iqrLow = stats.q1 - 1.5 * stats.iqr
+        val iqrHigh = stats.q3 + 1.5 * stats.iqr
+
+        return series.mapNotNull { point ->
+            val z = if (stats.stdDev > 0.0) (point.modalPrice - stats.mean) / stats.stdDev else 0.0
+            val iqrFlag = point.modalPrice < iqrLow || point.modalPrice > iqrHigh
+            when {
+                abs(z) >= 2.2 -> AnomalyPoint(
+                    date = point.date,
+                    price = point.modalPrice,
+                    zScore = z,
+                    severity = "PRICE_SHOCK",
+                    reason = if (z > 0) "Sharp upward spike (|z|=${"%.2f".format(abs(z))}) vs series mean ₹${"%.0f".format(stats.mean)}"
+                    else "Sharp downward drop (|z|=${"%.2f".format(abs(z))}) vs series mean ₹${"%.0f".format(stats.mean)}"
+                )
+                abs(z) >= 1.65 || iqrFlag -> AnomalyPoint(
+                    date = point.date,
+                    price = point.modalPrice,
+                    zScore = z,
+                    severity = "UNUSUAL",
+                    reason = "Outside IQR fence (₹${"%.0f".format(iqrLow)}–₹${"%.0f".format(iqrHigh)})"
+                )
+                else -> null
+            }
+        }.reversed()
+    }
+
+    fun supplyDemandAnalysis(series: List<PriceSeriesPoint>): SupplyDemandSummary {
+        if (series.size < 14) {
+            return SupplyDemandSummary(
+                supplyIndex = 1.0,
+                recentArrivalsAvg = 0.0,
+                baselineArrivalsAvg = 0.0,
+                priceTrendPct = 0.0,
+                signalTitle = "Insufficient Data",
+                signalDetail = "At least 14 observations are required to compute the supply index.",
+                quadrant = "NEUTRAL"
+            )
+        }
+        val recent = series.takeLast(7)
+        val baseline = series.dropLast(7)
+        val recentArr = recent.map { it.arrivalsTonnes }.average()
+        val baseArr = baseline.map { it.arrivalsTonnes }.average().coerceAtLeast(1.0)
+        val supplyIndex = recentArr / baseArr
+
+        val recentPrice = recent.map { it.modalPrice }.average()
+        val priorPrice = baseline.takeLast(7).map { it.modalPrice }.average().coerceAtLeast(1.0)
+        val priceTrendPct = ((recentPrice - priorPrice) / priorPrice) * 100.0
+
+        val highSupply = supplyIndex > 1.12
+        val lowSupply = supplyIndex < 0.88
+        val rising = priceTrendPct >= 1.5
+        val falling = priceTrendPct <= -1.5
+
+        return when {
+            highSupply && falling -> SupplyDemandSummary(
+                supplyIndex, recentArr, baseArr, priceTrendPct,
+                "Oversupply Risk",
+                "High arrivals with falling prices. Consider short-term storage or direct industry buyers.",
+                "OVERSUPPLY"
+            )
+            lowSupply && rising -> SupplyDemandSummary(
+                supplyIndex, recentArr, baseArr, priceTrendPct,
+                "Tight Supply",
+                "Lower arrivals pushing prices upward. Compare selling now vs holding briefly.",
+                "TIGHT_SUPPLY"
+            )
+            highSupply && rising -> SupplyDemandSummary(
+                supplyIndex, recentArr, baseArr, priceTrendPct,
+                "Strong Demand",
+                "Prices remain firm despite elevated arrivals — healthy buyer absorption.",
+                "STRONG_DEMAND"
+            )
+            lowSupply && falling -> SupplyDemandSummary(
+                supplyIndex, recentArr, baseArr, priceTrendPct,
+                "Weak Demand",
+                "Soft prices even on lighter arrivals. Compare neighboring districts before selling.",
+                "WEAK_DEMAND"
+            )
+            else -> SupplyDemandSummary(
+                supplyIndex, recentArr, baseArr, priceTrendPct,
+                "Balanced Market",
+                "Arrivals (Index ${"%.2f".format(supplyIndex)}) and modal prices are within normal bounds.",
+                "BALANCED"
+            )
+        }
+    }
+
+    /**
+     * Time-ordered walk-forward forecast with damped Holt exponential smoothing and empirical residual intervals.
+     * Strictly compares against a Naive (last-price) baseline and 7-day Moving Average on the holdout window.
+     */
+    fun generateForecast(series: List<PriceSeriesPoint>, horizonDays: Int = 7): ForecastBundle {
+        val prices = series.map { it.modalPrice }
+        if (prices.size < 14) {
+            return ForecastBundle(
+                horizonDays = horizonDays,
+                points = emptyList(),
+                benchmarks = emptyList(),
+                trendDirection = "UNKNOWN",
+                expectedChangePct = 0.0,
+                methodologyNote = "Insufficient history (<14 observations) to produce a validated forecast."
+            )
+        }
+
+        // Fit simple damped trend exponential smoothing (alpha=0.42, beta=0.14, phi=0.84)
+        val alpha = 0.42
+        val beta = 0.14
+        val phi = 0.84
+        var level = prices.first()
+        var trend = (prices.getOrElse(3) { level } - level) / 3.0
+
+        val oneStepErrors = mutableListOf<Double>()
+        val naiveErrors = mutableListOf<Double>()
+        val maErrors = mutableListOf<Double>()
+        val holdoutStart = (prices.size * 0.72).toInt().coerceAtLeast(7)
+
+        var covered = 0
+        var evalCount = 0
+
+        for (i in 1 until prices.size) {
+            val predOne = level + phi * trend
+            val actual = prices[i]
+            val err = actual - predOne
+            if (i >= holdoutStart) {
+                oneStepErrors.add(err)
+                naiveErrors.add(actual - prices[i - 1])
+                val maPred = prices.subList((i - 7).coerceAtLeast(0), i).average()
+                maErrors.add(actual - maPred)
+                val band = (oneStepErrors.map { abs(it) }.average()).coerceAtLeast(actual * 0.04) * 1.65
+                if (actual in (predOne - band)..(predOne + band)) covered++
+                evalCount++
+            }
+            val prevLevel = level
+            level = alpha * actual + (1 - alpha) * (level + phi * trend)
+            trend = beta * (level - prevLevel) + (1 - beta) * phi * trend
+        }
+
+        val residualStd = if (oneStepErrors.size > 2) {
+            sqrt(oneStepErrors.sumOf { it * it } / oneStepErrors.size)
+        } else prices.last() * 0.05
+
+        val lastDateEpoch = parseIsoToEpochDay(series.last().date)
+        val forecastPoints = (1..horizonDays).map { h ->
+            var dampingSum = 0.0
+            var phiPow = phi
+            repeat(h) {
+                dampingSum += phiPow
+                phiPow *= phi
+            }
+            val pred = (level + dampingSum * trend).coerceAtLeast(100.0)
+            val width = 1.28 * residualStd * sqrt(h.toDouble() * 0.75)
+            ForecastPoint(
+                dayOffset = h,
+                date = AgriReferenceData.formatEpochDay(lastDateEpoch + h),
+                predicted = pred,
+                lowerBound = (pred - width).coerceAtLeast(100.0),
+                upperBound = pred + width
+            )
+        }
+
+        fun mae(errs: List<Double>): Double = if (errs.isEmpty()) 0.0 else errs.map { abs(it) }.average()
+        fun rmse(errs: List<Double>): Double = if (errs.isEmpty()) 0.0 else sqrt(errs.map { it * it }.average())
+        fun smape(errs: List<Double>): Double {
+            if (errs.isEmpty()) return 0.0
+            var sum = 0.0
+            for (k in errs.indices) {
+                val actual = prices[holdoutStart + k]
+                val pred = actual - errs[k]
+                val denom = (abs(actual) + abs(pred)) / 2.0
+                if (denom > 0.0) sum += abs(errs[k]) / denom
+            }
+            return (sum / errs.size) * 100.0
+        }
+
+        val coveragePct = if (evalCount > 0) (covered.toDouble() / evalCount) * 100.0 else null
+        val benchmarks = listOf(
+            ModelBenchmark("Holt Damped Trend", "Active Forecaster", mae(oneStepErrors), rmse(oneStepErrors), smape(oneStepErrors), coveragePct),
+            ModelBenchmark("7-Day Moving Avg", "Statistical Baseline", mae(maErrors), rmse(maErrors), smape(maErrors), null),
+            ModelBenchmark("Naive (Last Price)", "Required Benchmark", mae(naiveErrors), rmse(naiveErrors), smape(naiveErrors), null)
+        )
+
+        val endPrice = forecastPoints.last().predicted
+        val latestPrice = prices.last()
+        val changePct = ((endPrice - latestPrice) / latestPrice) * 100.0
+        val direction = when {
+            changePct > 1.5 -> "UPWARD"
+            changePct < -1.5 -> "DOWNWARD"
+            else -> "SIDEWAYS"
+        }
+
+        val horizonTag = if (horizonDays >= 30) "Experimental 30-day horizon — uncertainty widens substantially."
+        else if (horizonDays >= 15) "Medium 15-day horizon — monitor arrival shocks."
+        else "7-day walk-forward damped trend estimate with 80% empirical band."
+
+        return ForecastBundle(
+            horizonDays = horizonDays,
+            points = forecastPoints,
+            benchmarks = benchmarks,
+            trendDirection = direction,
+            expectedChangePct = changePct,
+            methodologyNote = "$horizonTag Estimates do not guarantee future prices."
+        )
+    }
+
+    fun calculateProfit(
+        pricePerQuintal: Double,
+        quantityQuintals: Double,
+        commissionPct: Double,
+        marketFee: Double,
+        transport: Double,
+        packing: Double,
+        storage: Double,
+        cultivationCost: Double
+    ): ProfitBreakdown {
+        val gross = pricePerQuintal * quantityQuintals
+        val commissionAmt = gross * (commissionPct / 100.0)
+        val netIncome = gross - commissionAmt - marketFee - transport - packing - storage
+        val profit = netIncome - cultivationCost
+        return ProfitBreakdown(gross, commissionAmt, marketFee, transport, packing, storage, netIncome, profit)
+    }
+
+    fun calculateStoreOrSell(
+        todayPrice: Double,
+        todayQty: Double,
+        expectedLaterPrice: Double,
+        spoilagePct: Double,
+        storageCost: Double,
+        extraTransport: Double
+    ): StoreOrSellResult {
+        val remainingQty = todayQty * (1.0 - (spoilagePct.coerceIn(0.0, 50.0) / 100.0))
+        val sellNow = todayPrice * todayQty
+        val storeLater = expectedLaterPrice * remainingQty - storageCost - extraTransport
+        val gain = storeLater - sellNow
+        val rec = when {
+            gain > sellNow * 0.03 -> "Short-term storage looks advantageous (+₹${"%.0f".format(gain)} est. gain)"
+            gain < -sellNow * 0.02 -> "Selling now preserves higher value vs storing (₹${"%.0f".format(gain)} est. diff)"
+            else -> "Marginal difference — weigh price shock risk and buyer liquidity"
+        }
+        return StoreOrSellResult(sellNow, storeLater, gain, rec)
+    }
+
+    fun evaluateSoilReport(
+        crop: CommodityInfo,
+        nitrogen: Double,
+        phosphorus: Double,
+        potassium: Double,
+        ph: Double,
+        ec: Double,
+        moisturePct: Double,
+        testDateIso: String
+    ): SoilRuleEvaluation {
+        val r = crop.soilRanges
+        val findings = listOf(
+            checkRange("Nitrogen (N)", nitrogen, r.nMin, r.nMax, "kg/ha", "Low N often causes yellowing of older leaves.", "Excess N drives leafy growth & pest risk."),
+            checkRange("Phosphorus (P)", phosphorus, r.pMin, r.pMax, "kg/ha", "Low P slows root development & flowering.", "High P can lock out micronutrients like zinc."),
+            checkRange("Potassium (K)", potassium, r.kMin, r.kMax, "kg/ha", "Low K causes scorched leaf margins & weak fruit.", "High K may compete with calcium/magnesium uptake."),
+            checkRange("Soil pH", ph, r.phMin, r.phMax, "pH", "Acidic soil reduces nutrient availability.", "Alkaline soil reduces iron/zinc uptake."),
+            if (ec > r.ecMax) SoilFinding("EC (Salinity)", ec, "≤ ${r.ecMax} dS/m", "HIGH", "Elevated salinity stresses roots; check irrigation water.")
+            else SoilFinding("EC (Salinity)", ec, "≤ ${r.ecMax} dS/m", "OPTIMAL", "Salinity is within safe crop tolerance."),
+            checkRange("Moisture", moisturePct, r.moistureMin, r.moistureMax, "%", "Water stress risk — schedule drip irrigation.", "Over-irrigation risk — ensure drainage to curb root rot.")
+        )
+        val ageDays = (System.currentTimeMillis() / 86_400_000L) - parseIsoToEpochDay(testDateIso)
+        return SoilRuleEvaluation(
+            findings = findings,
+            retestRecommended = ageDays > 730,
+            ageDays = ageDays.coerceAtLeast(0L)
+        )
+    }
+
+    private fun checkRange(
+        param: String, value: Double, min: Double, max: Double, unit: String, lowNote: String, highNote: String
+    ): SoilFinding {
+        val label = "${"%.1f".format(min)}–${"%.1f".format(max)} $unit"
+        return when {
+            value < min -> SoilFinding(param, value, label, "LOW", lowNote)
+            value > max -> SoilFinding(param, value, label, "HIGH", highNote)
+            else -> SoilFinding(param, value, label, "OPTIMAL", "Within indicative target range.")
+        }
+    }
+
+    fun calculateMatchScore(
+        priceRatio: Double,
+        distanceScore: Double,
+        quantityFit: Double,
+        buyerHistory: Double
+    ): Double = (
+        0.4 * priceRatio.coerceIn(0.0, 1.0) +
+            0.3 * distanceScore.coerceIn(0.0, 1.0) +
+            0.2 * quantityFit.coerceIn(0.0, 1.0) +
+            0.1 * buyerHistory.coerceIn(0.0, 1.0)
+        ) * 100.0
+
+    fun parseIsoToEpochDay(iso: String): Long {
+        return try {
+            val parts = iso.split("-")
+            if (parts.size != 3) return System.currentTimeMillis() / 86_400_000L
+            val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"))
+            cal.clear()
+            cal.set(parts[0].toInt(), parts[1].toInt() - 1, parts[2].toInt())
+            cal.timeInMillis / 86_400_000L
+        } catch (_: Exception) {
+            System.currentTimeMillis() / 86_400_000L
+        }
+    }
+}

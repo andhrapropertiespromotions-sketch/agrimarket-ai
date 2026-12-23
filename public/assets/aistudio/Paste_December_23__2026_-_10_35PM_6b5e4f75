@@ -1,0 +1,1466 @@
+
+Absolutely! I would give Google AI Studio a much more comprehensive development specification than a normal website-building prompt.
+
+The objective is to make Google AI Studio understand what AgriMarket Intelligence AI 2.0 is, why it is being developed, who will use it, what problems it solves, the complete proposed features, the technology stack, the advanced AI/ML models, the data architecture, and exactly what it must build.
+
+I recommend positioning this as an enterprise-grade Agricultural Intelligence, Predictive Analytics, Market Forecasting and Decision Support Platform, not merely an agricultural price dashboard.
+
+The specification below is designed to guide Google AI Studio to build the complete application, including the frontend, backend, AI services, data science pipelines, database, visualizations and documentation.
+
+1. Project identity and vision
+Orbital Nexus — AI-Guided Farming powered by Satellite Fusion
+
+AgriMarket Intelligence AI 2.0
+AI-Powered Agricultural Market Intelligence, Predictive Analytics, Price Forecasting and Decision Support System
+
+Advanced AI + Data Science + Full Stack
+What is the project?
+AgriMarket Intelligence AI 2.0 is an intelligent agricultural decision-support platform that collects, processes, analyses and predicts agricultural market information.
+
+It combines five major capabilities:
+
+Agricultural data engineering: Collecting mandi prices, market arrivals, weather and historical agricultural data.
+
+Advanced data science: Statistical analysis, time-series analysis, correlation, volatility and visualization.
+
+Machine learning: Predicting commodity prices, detecting market anomalies and identifying market trends.
+
+Generative AI: Providing natural-language explanations, intelligent market reports and conversational assistance.
+
+Decision support: Helping farmers, traders, agricultural officers and policymakers make informed decisions.
+
+Problems the project solves
+Existing problem
+
+Proposed solution
+
+Farmers lack market-price visibility
+
+District and mandi-wise price intelligence
+
+Prices fluctuate unpredictably
+
+AI-based price forecasting
+
+Weather affects market prices
+
+Weather-price relationship analysis
+
+Market arrivals are difficult to understand
+
+Supply and demand analytics
+
+Data is spread across sources
+
+Centralized agricultural data platform
+
+Market analysis requires technical knowledge
+
+Gemini-powered AI explanations
+
+Abnormal market movements go unnoticed
+
+Anomaly detection and alerts
+
+Intended users
+Farmers and farmer producer organizations (FPOs).
+
+Agricultural traders and wholesalers.
+
+Mandi administrators.
+
+Agricultural officers.
+
+Researchers and data scientists.
+
+Government departments and policymakers.
+
+Agricultural businesses and supply-chain managers.
+
+2. Proposed features and advanced technologies
+The following is the full proposed feature set. These are requirements to implement, not claims that all features already exist.
+
+"KrishiMitra AI," an AI-powered personal assistant to farmer | Devpost
+
+01. Executive Intelligence Dashboard
+
+Market overview, total commodities, market coverage, latest prices, price changes, data freshness, weather summary and AI-generated insights.
+
+Govt aims to end APMC monopoly with new model agricultural law
+
+02. Live Mandi Price Intelligence
+
+Commodity-wise, district-wise and market-wise minimum, maximum and modal prices, historical comparisons and price movement tracking.
+
+Sistema de monitoramento para culturas agrícolas - Droppity Corp - de solo / de temperatura / do estado clínico
+
+03. Weather Intelligence
+
+Rainfall, temperature, humidity where available, historical weather, forecast information and weather-price relationship analysis.
+
+KRISHI SAATHI | Devpost
+
+04. AI Price Forecasting
+
+7-day, 15-day and 30-day forecasting where data supports it, actual versus predicted comparisons, uncertainty intervals and model benchmarking.
+
+Advanced EDA Techniques Every Data Scientist Should Know | by Tara Rasti | CodeToDeploy | Jun, 2026 | Medium
+
+05. Advanced Data Science Laboratory
+
+Statistical analysis, correlation, regression, time-series decomposition, volatility, outlier detection and interactive visualizations.
+
+Hector Kobbekaduwa Agrarian Research and Training Institute
+
+06. Supply-Demand Intelligence
+
+Market arrivals, supply availability, demand indicators, market imbalance and potential shortage detection.
+
+AI in Data Engineering: A Step-by-Step Guide for 2026 (Part 2) | by Disleve Kanku | Medium
+
+07. AI Market Insights and Alerts
+
+Price shocks, unusual market movements, high-volatility commodities, source-quality warnings and actionable market summaries.
+
+e-NAM | Agmarknet Price Dashboard
+
+08. Geographic Market Intelligence
+
+District-wise market maps, market coverage, price heatmaps and geographical comparisons.
+
+xCaria - AI-Powered Business Solutions
+
+09. Gemini Agricultural AI Assistant
+
+Ask questions such as "Which district has the highest tomato price?" and receive data-backed answers, charts and explanations.
+
+3. High-end AI and machine-learning models
+This is an especially important part of the specification. I recommend a hybrid architecture rather than using one model for everything.
+
+A. Generative AI models
+Model
+
+Proposed responsibility
+
+Gemini 3.1 Pro, if available in the API
+
+Advanced reasoning, research synthesis, market reports and complex analysis
+
+Latest stable Gemini Flash model
+
+Fast conversational assistant, insight explanations and summaries
+
+Gemini embedding model
+
+Semantic search over agricultural reports and documentation
+
+Gemini multimodal model
+
+Extracting information from uploaded agricultural reports and documents
+
+Google's AI Studio exposes Gemini model experimentation and API development. The exact model IDs and availability should be verified against the account's live model catalogue before implementation. 
+
+Google AI
++2
+
+B. Classical machine-learning models
+Model
+
+Use
+
+XGBoost
+
+Commodity price prediction
+
+LightGBM
+
+High-performance gradient boosting
+
+CatBoost
+
+Categorical market and crop features
+
+Random Forest
+
+Baseline price regression
+
+Extra Trees
+
+Nonlinear prediction
+
+Isolation Forest
+
+Abnormal price detection
+
+K-Means / DBSCAN
+
+Market and commodity clustering
+
+ElasticNet
+
+Interpretable regression baseline
+
+C. Advanced time-series models
+Temporal Fusion Transformer (TFT)
+
+Multivariate forecasting using price, weather, arrivals and calendar features, when enough quality historical observations are available.
+
+PatchTST
+
+Transformer-based time-series forecasting for longer historical sequences.
+
+N-BEATS / N-HiTS
+
+Deep learning approaches for structured forecasting.
+
+LSTM / GRU / TCN
+
+Sequence models for learning temporal patterns.
+
+SARIMAX / Prophet
+
+Statistical forecasting and seasonal baselines.
+
+Important model-selection rule: Do not blindly deploy every model. Benchmark them using time-ordered validation, walk-forward testing and a simple baseline. Your available official mandi dataset is still relatively small, so deep-learning models must remain experimental until enough historical price observations are acquired. Your existing weather dataset is much larger than your official mandi-price dataset; weather records must not be treated as a substitute for missing market-price history.
+
+D. Data science and statistical algorithms
+Pearson and Spearman correlation.
+
+Linear and polynomial regression.
+
+Mann-Kendall trend test.
+
+Seasonal decomposition.
+
+Rolling standard deviation.
+
+Z-score and IQR outlier detection.
+
+ADF stationarity test.
+
+SHAP explainability for supported ML models.
+
+Feature importance and permutation importance.
+
+E. Model evaluation
+Use:
+
+MAE
+
+RMSE
+
+MAPE with zero-value safeguards
+
+sMAPE
+
+R² where meaningful
+
+Walk-forward validation
+
+Prediction interval coverage
+
+Model drift monitoring
+
+Never show fabricated accuracy percentages.
+
+4. Recommended technology stack
+Google AI Studio Build mode can create a React frontend and a Node.js server-side runtime for full-stack applications. I would use that as the primary application architecture, with a separate Python ML service for advanced forecasting. 
+
+Google AI
++1
+
+Layer
+
+Recommended technology
+
+Frontend
+
+React 19, TypeScript, Vite
+
+Styling
+
+Tailwind CSS, shadcn/ui
+
+Charts
+
+Recharts, Apache ECharts
+
+Maps
+
+Leaflet or Google Maps
+
+Main backend
+
+Node.js, Express or Fastify
+
+AI/ML service
+
+Python, FastAPI
+
+Database
+
+MongoDB Atlas
+
+Data processing
+
+Pandas, NumPy, Polars
+
+ML
+
+Scikit-learn, XGBoost, LightGBM, CatBoost
+
+Deep learning
+
+PyTorch
+
+Forecasting
+
+Statsmodels, Darts, NeuralForecast
+
+Explainability
+
+SHAP
+
+Generative AI
+
+Gemini API
+
+Authentication
+
+JWT, bcrypt/Argon2
+
+Deployment
+
+Google Cloud Run, Netlify or Vercel
+
+Monitoring
+
+Structured logs, health checks and error monitoring
+
+5. Data sources and geographical scope
+Start with Andhra Pradesh.
+
+Will AP get a Kapu CM in 2024?
+
+Target districts:
+
+Anantapur, Annamayya, East Godavari, Guntur, Krishna, Kurnool, Nellore and Visakhapatnam.
+
+Target commodities:
+
+Tomato, Onion, Dry Chilli, Paddy and Maize.
+
+Data sources:
+
+AGMARKNET – agricultural market prices and arrivals.
+
+data.gov.in – official government datasets and APIs.
+
+Open-Meteo – historical and forecast weather.
+
+CSV and Excel uploads – historical and manually collected market data.
+
+The project already has an important starting dataset: 14,768 historical daily weather observations across eight AP districts and 161 official imported mandi-price records dated 22 December 2026. Preserve these records and their provenance. Expand price-history coverage before promising reliable advanced forecasting.
+
+6. Complete master prompt for Google AI Studio
+The following is the main development instruction. Paste it into Google AI Studio → Build → New App.
+
+Google AI Studio supports natural-language application generation, a live preview and full-stack development. Google AI Studio Build documentation.
+
+MASTER PROJECT DEVELOPMENT SPECIFICATION
+AGRIMARKET INTELLIGENCE AI 2.0
+ROLE
+Act as an elite multidisciplinary engineering team consisting of:
+
+Principal Software Architect
+
+Senior Full-Stack Developer
+
+Senior AI/ML Engineer
+
+Senior Data Scientist
+
+Data Engineering Architect
+
+Agricultural Market Research Analyst
+
+UI/UX Designer
+
+Cloud and DevOps Engineer
+
+Software Quality Engineer
+
+You are responsible for architecting, developing, testing and documenting a complete agricultural market intelligence application.
+
+Do not deliver a basic website, static dashboard, landing page or UI-only prototype.
+
+Build a complete, functional, modular and scalable full-stack software platform.
+
+1. PROJECT IDENTITY
+Project Name: AgriMarket Intelligence AI 2.0
+
+Project Category:
+AI-Powered Agricultural Market Intelligence, Predictive Analytics, Data Science, Price Forecasting and Decision Support Platform.
+
+Project Type:
+Full-Stack AI/ML Application.
+
+Primary Geography:
+Andhra Pradesh, India.
+
+Initial Commodities:
+Tomato, Onion, Dry Chilli, Paddy and Maize.
+
+Core Objective:
+
+Develop an advanced agricultural intelligence ecosystem that integrates official agricultural market data, historical datasets, weather intelligence, statistical analysis, machine learning, time-series forecasting, anomaly detection, generative AI and interactive visualization.
+
+The platform must transform raw agricultural information into useful insights and decision support for farmers, traders, researchers, agricultural officers and policymakers.
+
+2. BUSINESS AND RESEARCH OBJECTIVES
+The application must solve the following problems:
+
+Lack of centralized agricultural market information.
+
+Difficulty comparing mandi prices across districts.
+
+Unpredictable commodity price movements.
+
+Lack of historical trend analysis.
+
+Weather-related agricultural market uncertainty.
+
+Limited understanding of market arrivals and supply.
+
+Difficulty detecting abnormal market fluctuations.
+
+Limited access to advanced agricultural data science.
+
+Lack of understandable AI-generated market reports.
+
+Difficulty making data-driven market decisions.
+
+Develop the platform as a research-oriented and production-oriented agricultural decision support system.
+
+3. DEVELOPMENT ARCHITECTURE
+Build a complete full-stack web application.
+
+Frontend:
+
+React 19
+
+TypeScript
+
+Vite
+
+Tailwind CSS
+
+shadcn/ui
+
+Lucide React
+
+Recharts
+
+Apache ECharts
+
+React Router
+
+Axios
+
+Backend:
+
+Node.js
+
+TypeScript
+
+Express or Fastify
+
+REST API architecture
+
+Authentication and authorization
+
+AI and Data Science:
+
+Python
+
+FastAPI
+
+Pandas
+
+NumPy
+
+Polars
+
+Scikit-learn
+
+PyTorch
+
+XGBoost
+
+LightGBM
+
+CatBoost
+
+Statsmodels
+
+SHAP
+
+Database:
+
+MongoDB Atlas
+
+Proper schema validation
+
+Database indexes
+
+Data provenance
+
+Historical records
+
+Generative AI:
+
+Google Gemini API
+
+Advanced Gemini reasoning model
+
+Latest stable Gemini Flash model
+
+Gemini embeddings where supported
+
+Use the latest stable compatible dependencies. Verify model IDs and SDK methods using official documentation rather than inventing them.
+
+Primary architecture:
+
+React Frontend
+|
+v
+Node.js Application API
+|
++------ MongoDB Atlas
+|
++------ Python FastAPI ML Service
+|
++------ Gemini API
+|
++------ Agricultural Data Sources
+|
++------ Weather Data Sources
+
+Use Google AI Studio's supported Node.js server runtime for the initial full-stack app. Deploy the Python ML service separately where necessary.
+
+4. GEOGRAPHICAL AND COMMODITY SCOPE
+Initial districts:
+
+Anantapur
+
+Annamayya
+
+East Godavari
+
+Guntur
+
+Krishna
+
+Kurnool
+
+Nellore
+
+Visakhapatnam
+
+Initial crops:
+
+Tomato
+
+Onion
+
+Dry Chilli
+
+Paddy
+
+Maize
+
+Build the system so additional states, districts, crops and markets can be added without redesigning the database.
+
+Use ₹ per quintal for mandi prices.
+
+5. APPLICATION MODULES
+MODULE 1: EXECUTIVE INTELLIGENCE DASHBOARD
+Create a high-quality main dashboard.
+
+Display:
+
+Total commodities.
+
+Total markets.
+
+Total districts.
+
+Total official market observations.
+
+Latest available modal price.
+
+Average available commodity price.
+
+Highest-price market.
+
+Lowest-price market.
+
+Price movement.
+
+Weather overview.
+
+Market-data freshness.
+
+AI insight summary.
+
+Active alerts.
+
+Add interactive charts, filters, KPI cards and market summaries.
+
+All KPIs must come from backend data.
+
+Clearly distinguish unavailable values from zero.
+
+MODULE 2: LIVE MANDI PRICE INTELLIGENCE
+Implement:
+
+Commodity-wise price tracking.
+
+District-wise price tracking.
+
+Market-wise price comparison.
+
+Minimum price.
+
+Maximum price.
+
+Modal price.
+
+Market arrival quantities.
+
+Historical prices.
+
+Daily changes.
+
+Weekly changes.
+
+Monthly changes.
+
+Market rankings.
+
+Filters:
+
+Crop.
+
+District.
+
+Market.
+
+Date range.
+
+Data source.
+
+Create interactive tables, graphs and comparisons.
+
+Never treat an old observation as a live price.
+
+Display the actual observation date and data source.
+
+MODULE 3: WEATHER INTELLIGENCE
+Integrate Open-Meteo historical and forecast APIs.
+
+Features:
+
+Temperature.
+
+Minimum temperature.
+
+Maximum temperature.
+
+Rainfall.
+
+Humidity where available.
+
+Weather trends.
+
+District comparison.
+
+Historical weather analysis.
+
+Forecast visualization.
+
+Weather-price correlation.
+
+Create interactive weather maps and charts.
+
+MODULE 4: ADVANCED DATA SCIENCE LABORATORY
+Build a dedicated analytical environment.
+
+Statistical methods:
+
+Mean.
+
+Median.
+
+Mode.
+
+Variance.
+
+Standard deviation.
+
+Quartiles.
+
+IQR.
+
+Coefficient of variation.
+
+Skewness.
+
+Kurtosis.
+
+Confidence intervals where appropriate.
+
+Time-series methods:
+
+Rolling averages.
+
+Trend analysis.
+
+Seasonal decomposition.
+
+Volatility analysis.
+
+Stationarity testing.
+
+Autocorrelation.
+
+Partial autocorrelation.
+
+Forecast evaluation.
+
+Correlation:
+
+Price and arrivals.
+
+Price and rainfall.
+
+Price and temperature.
+
+Commodity relationships.
+
+Market relationships.
+
+Regression:
+
+Linear regression.
+
+Multiple regression.
+
+Regularized regression.
+
+Nonlinear regression where appropriate.
+
+Visualizations:
+
+Line charts.
+
+Bar charts.
+
+Area charts.
+
+Histograms.
+
+Box plots.
+
+Violin plots.
+
+Scatter plots.
+
+Correlation matrices.
+
+Heatmaps.
+
+Seasonal plots.
+
+Time-series decomposition plots.
+
+Every result must include observation count, time range, missing-data information and source.
+
+Do not claim causation from correlation.
+
+MODULE 5: ADVANCED AI PRICE FORECASTING
+Implement an extensible forecasting framework.
+
+Classical models:
+
+ARIMA.
+
+SARIMA.
+
+SARIMAX.
+
+Exponential Smoothing.
+
+Prophet.
+
+Machine learning:
+
+Random Forest.
+
+Extra Trees.
+
+XGBoost.
+
+LightGBM.
+
+CatBoost.
+
+HistGradientBoosting.
+
+Advanced deep learning:
+
+LSTM.
+
+GRU.
+
+Temporal Convolutional Networks.
+
+Temporal Fusion Transformer.
+
+N-BEATS.
+
+N-HiTS.
+
+PatchTST.
+
+Select models according to data availability and validation results.
+
+Forecast horizons:
+
+7 days.
+
+15 days.
+
+30 days.
+
+Longer horizons must be disabled or labelled experimental when evidence is insufficient.
+
+Use features including:
+
+Historical modal price.
+
+Minimum price.
+
+Maximum price.
+
+Market arrivals.
+
+Rainfall.
+
+Temperature.
+
+Calendar features.
+
+Seasonal indicators.
+
+District and market features.
+
+Forecasting outputs:
+
+Predicted modal price.
+
+Predicted range.
+
+Trend direction.
+
+Prediction interval.
+
+Model name.
+
+Training data period.
+
+Last training timestamp.
+
+Evaluation metrics.
+
+Model version.
+
+Use time-ordered validation and walk-forward evaluation.
+
+Never train using future data.
+
+Never fabricate prediction accuracy.
+
+Never claim that forecasts guarantee future market prices.
+
+Do not train every five minutes. Use scheduled training and drift-based retraining.
+
+MODULE 6: MODEL BENCHMARKING AND EXPLAINABLE AI
+Create a model comparison laboratory.
+
+Compare models using:
+
+MAE.
+
+RMSE.
+
+sMAPE.
+
+MAPE with zero safeguards.
+
+R² where meaningful.
+
+Walk-forward performance.
+
+Prediction interval coverage.
+
+Implement:
+
+SHAP explanations for compatible models.
+
+Feature importance.
+
+Permutation importance.
+
+Prediction-versus-actual plots.
+
+Model comparison tables.
+
+Model version history.
+
+Show which factors contributed to a model prediction.
+
+MODULE 7: SUPPLY AND DEMAND INTELLIGENCE
+Implement:
+
+Market arrivals.
+
+Supply availability.
+
+Demand indicators.
+
+Arrival trends.
+
+Price-arrival relationships.
+
+Supply imbalance.
+
+Potential shortage detection.
+
+Price shock detection.
+
+Use actual recorded arrivals.
+
+Never manufacture missing arrival values.
+
+If data is inadequate, show a clear insufficient-data message.
+
+MODULE 8: ANOMALY DETECTION
+Implement:
+
+Isolation Forest.
+
+Local Outlier Factor.
+
+Robust Z-score.
+
+IQR-based anomaly detection.
+
+Sudden price movement detection.
+
+Classify alerts:
+
+Normal.
+
+Unusual.
+
+High volatility.
+
+Potential price shock.
+
+Data-quality anomaly.
+
+Explain why a record was flagged.
+
+MODULE 9: GEMINI AGRICULTURAL INTELLIGENCE ASSISTANT
+Create an interactive AI assistant using Google Gemini API.
+
+Users can ask:
+
+What is the latest available tomato modal price?
+
+Which mandi has the highest observed onion price?
+
+Compare Guntur and Krishna markets.
+
+What are the recent dry chilli trends?
+
+Explain the latest price forecast.
+
+How is rainfall associated with paddy prices in this dataset?
+
+Which commodities show high volatility?
+
+Generate a weekly agricultural market report.
+
+Important:
+
+The Gemini assistant must obtain numerical answers from actual backend queries or analytical results.
+
+Do not let the LLM invent market prices, weather observations, forecast values or statistics.
+
+Use function calling and structured responses for database and analytics queries.
+
+Provide source, observation date and confidence or uncertainty context.
+
+Implement retrieval over approved project documentation and agricultural reports where relevant.
+
+MODULE 10: MARKET COMPARISON
+Create:
+
+Crop comparison.
+
+District comparison.
+
+Mandi comparison.
+
+Historical trend comparison.
+
+Price spread analysis.
+
+Market rankings.
+
+Interactive filters.
+
+Exportable comparison reports.
+
+MODULE 11: GEOGRAPHICAL MARKET INTELLIGENCE
+Create a district-wise market map.
+
+Show:
+
+District locations.
+
+Market locations.
+
+Available price indicators.
+
+Data coverage.
+
+Market activity.
+
+Geographic price differences.
+
+Use verified geographical coordinates.
+
+Never invent market coordinates.
+
+MODULE 12: ALERTS AND NOTIFICATIONS
+Implement configurable alerts for:
+
+Significant price increase.
+
+Significant price decrease.
+
+Abnormal price movement.
+
+Market shortage signals.
+
+Missing data.
+
+Stale source information.
+
+Forecast uncertainty.
+
+Include alert severity, source, timestamp and explanation.
+
+MODULE 13: DATA ENGINEERING AND MANAGEMENT
+Build a complete data ingestion system.
+
+Sources:
+
+AGMARKNET.
+
+data.gov.in.
+
+Open-Meteo.
+
+CSV files.
+
+Excel files.
+
+Features:
+
+Dataset upload.
+
+Dataset preview.
+
+Validation.
+
+Data cleaning.
+
+Duplicate detection.
+
+Missing-value analysis.
+
+Date standardization.
+
+Unit validation.
+
+Source attribution.
+
+Import history.
+
+Export.
+
+Maintain separate categories for official observations, imported historical datasets, external weather data and DEMO records.
+
+Never silently convert demonstration records into official records.
+
+MODULE 14: REPORTING
+Generate:
+
+Daily market reports.
+
+Weekly agricultural intelligence reports.
+
+Monthly price reports.
+
+Crop-specific reports.
+
+District-specific reports.
+
+Forecast performance reports.
+
+Data quality reports.
+
+Support PDF, CSV and Excel exports.
+
+6. DATA SOURCES AND INITIAL DATASET
+Integrate:
+
+AGMARKNET.
+
+data.gov.in.
+
+Open-Meteo Historical Archive.
+
+Open-Meteo Forecast API.
+
+Uploaded CSV and Excel datasets.
+
+Preserve the initial project data where supplied.
+
+Initial historical dataset context:
+
+14,768 daily weather observations.
+
+Eight Andhra Pradesh districts.
+
+161 official imported mandi-price observations.
+
+Initial target commodities: Tomato, Onion, Dry Chilli, Paddy and Maize.
+
+These are starting observations, not a guarantee of complete historical price coverage.
+
+Do not manufacture five years of mandi prices.
+
+Create a data acquisition and coverage report identifying missing crop-market-date combinations.
+
+7. DATABASE DESIGN
+Implement collections:
+
+users
+
+crops
+
+districts
+
+markets
+
+prices
+
+weather
+
+arrivals
+
+forecasts
+
+modelMetrics
+
+modelVersions
+
+alerts
+
+dataSources
+
+ingestionJobs
+
+analyticsReports
+
+auditLogs
+
+Every data record must include appropriate provenance, date and validation metadata.
+
+Use efficient indexes and pagination.
+
+8. API DESIGN
+Implement documented API endpoints.
+
+Market data:
+
+GET /api/markets
+GET /api/crops
+GET /api/prices
+GET /api/prices/history
+GET /api/prices/compare
+GET /api/prices/coverage
+
+Weather:
+
+GET /api/weather
+GET /api/weather/history
+GET /api/weather/forecast
+
+Analytics:
+
+POST /api/analytics/statistics
+POST /api/analytics/correlation
+POST /api/analytics/regression
+POST /api/analytics/anomalies
+GET /api/analytics/summary
+
+Forecasting:
+
+POST /api/forecast/train
+GET /api/forecast
+GET /api/forecast/history
+GET /api/forecast/metrics
+GET /api/models
+
+Supply:
+
+GET /api/supply-demand
+GET /api/arrivals
+
+AI:
+
+POST /api/ai/chat
+POST /api/ai/insights
+POST /api/ai/report
+
+Data:
+
+POST /api/data/upload
+GET /api/data/sources
+GET /api/data/quality
+GET /api/data/ingestion-history
+
+System:
+
+GET /api/health
+GET /api/system/status
+
+9. DATA REFRESH AND SCHEDULING
+Implement:
+
+Five-minute frontend refresh.
+
+Manual refresh.
+
+Source-specific ingestion schedules.
+
+Daily data-quality checks.
+
+Scheduled model training.
+
+Model performance monitoring.
+
+Drift detection.
+
+Failed ingestion retries.
+
+Distinguish UI refresh from external source publication frequency.
+
+Avoid duplicate ingestion.
+
+10. SECURITY
+Implement:
+
+JWT authentication.
+
+Role-based access.
+
+Secure password hashing.
+
+Input validation.
+
+CORS configuration.
+
+Rate limiting.
+
+Secret management.
+
+Protected APIs.
+
+Audit logging.
+
+Never expose Gemini API keys, MongoDB credentials or authentication secrets to the frontend.
+
+11. UI/UX DESIGN
+Create a premium enterprise agricultural analytics experience.
+
+Design system:
+
+Light professional theme.
+
+Agriculture green accent palette.
+
+White backgrounds.
+
+Neutral surfaces.
+
+Modern typography.
+
+Sidebar navigation.
+
+Compact KPI cards.
+
+Large analytical chart area.
+
+Responsive data tables.
+
+Filter panels.
+
+Loading skeletons.
+
+Empty and error states.
+
+Avoid excessive gradients, excessive animations and decorative components.
+
+The main dashboard must look like a serious professional data analytics platform.
+
+12. TESTING
+Implement:
+
+Frontend component tests.
+
+Backend API tests.
+
+Authentication tests.
+
+Database integration tests.
+
+Data ingestion tests.
+
+Data validation tests.
+
+Forecasting tests.
+
+Model evaluation tests.
+
+AI response validation tests.
+
+End-to-end tests.
+
+Run all tests and fix errors.
+
+13. DEVELOPMENT EXECUTION STRATEGY
+Work in sequential implementation phases.
+
+Phase 1: Architecture and project structure.
+
+Phase 2: Frontend design system and navigation.
+
+Phase 3: Database and backend API.
+
+Phase 4: Data ingestion and quality management.
+
+Phase 5: Data science and visualization.
+
+Phase 6: Machine-learning forecasting.
+
+Phase 7: Gemini assistant and AI insights.
+
+Phase 8: Supply-demand analytics and alerts.
+
+Phase 9: Testing and optimization.
+
+Phase 10: Documentation and deployment.
+
+Maintain a development checklist.
+
+Do not stop after generating a dashboard design.
+
+Do not use fake data as a replacement for production integrations.
+
+When credentials are missing, implement the integration and clearly identify its status as requiring configuration.
+
+14. REQUIRED DELIVERABLES
+Deliver:
+
+Complete working web application.
+
+Frontend source code.
+
+Backend source code.
+
+MongoDB integration.
+
+Data ingestion pipeline.
+
+Statistical analysis engine.
+
+ML forecasting framework.
+
+Gemini-powered AI assistant.
+
+Interactive data visualizations.
+
+Market intelligence and alert modules.
+
+Automated testing.
+
+API documentation.
+
+README.
+
+Environment configuration example.
+
+Deployment instructions.
+
+FINAL REQUIREMENT:
+
+Build AgriMarket Intelligence AI 2.0 as a complete agricultural intelligence ecosystem that combines advanced Data Science, AI, Machine Learning, market forecasting, weather analytics, data engineering and decision support.
+
+The end result must be a real, testable and extensible software platform, not a static mockup.
+
+Begin implementation now. Inspect the generated project after each phase, test the application and continue until the required features are implemented.
+
+7. My recommended implementation priorities
+I would ask AI Studio to complete the following in this order, rather than trying to train every advanced model immediately.
+
+Development roadmap
+Foundation
+
+Build frontend, backend, MongoDB, authentication and core market-data APIs.
+
+Data intelligence
+
+Import historical records, validate data, build the data science laboratory and visualizations.
+
+Predictive intelligence
+
+Benchmark SARIMAX, XGBoost, LightGBM and CatBoost before experimenting with TFT and PatchTST.
+
+Generative intelligence
+
+Connect Gemini for conversational analytics, reporting and explainable insights.
+
+Production readiness
+
+Alerts, scheduling, testing, monitoring, deployment and documentation.
+
+My most important recommendation: Separate the numerical prediction engine from the Gemini reasoning engine. XGBoost, LightGBM and time-series models should calculate price predictions; Gemini should explain those results, answer questions and generate reports. This makes the project much more credible as a Data Science and AI system.
+
+Also, because your development laptop has an RTX 3050 and 16 GB RAM, make CPU-compatible models the default and make GPU acceleration optional. Do not force large deep-learning training locally.

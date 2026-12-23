@@ -1,0 +1,277 @@
+package com.example.data
+
+import android.content.Context
+import com.example.R
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+
+class FirestoreRepository(private val db: FirebaseFirestore) {
+
+    constructor(context: Context) : this(
+        FirebaseFirestore.getInstance(
+            context.applicationContext.getString(R.string.firestore_database_id)
+        )
+    )
+
+    private val auth = Firebase.auth
+
+    private fun requireUserId(): String =
+        auth.currentUser?.uid
+            ?: throw IllegalStateException("Please sign in with Google to access your AgriMarket cloud workspace.")
+
+    private inline fun <reified T> observeSubcollection(
+        subcollection: String
+    ): Flow<List<T>> = flow {
+        val uid = requireUserId()
+        val path = "users/$uid/$subcollection"
+        emitAll(
+            db.collection("users").document(uid).collection(subcollection)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(T::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .catch { error ->
+                    val fsError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsError == null && error is CancellationException) throw error
+                    val ex = fsError ?: (error as? Exception)
+                    if (ex != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(ex, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observeMarketObservations(): Flow<List<MarketObservation>> =
+        observeSubcollection("marketObservations")
+
+    fun observeListings(): Flow<List<ProduceListing>> =
+        observeSubcollection("listings")
+
+    fun observeSoilReports(): Flow<List<SoilReport>> =
+        observeSubcollection("soilReports")
+
+    fun observeInsuranceDrafts(): Flow<List<InsuranceDraft>> =
+        observeSubcollection("insuranceDrafts")
+
+    fun observeAlerts(): Flow<List<PriceAlert>> =
+        observeSubcollection("alerts")
+
+    suspend fun addMarketObservation(obs: MarketObservation): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauth"}/marketObservations"
+        return try {
+            val uid = requireUserId()
+            require(obs.crop.length in 2..60) { "Crop name must be 2–60 characters" }
+            require(obs.district.length in 2..60) { "District must be 2–60 characters" }
+            require(obs.market.length in 2..80) { "Market name must be 2–80 characters" }
+            require(obs.minPrice >= 0.0 && obs.maxPrice >= obs.minPrice) { "Max price must be >= min price" }
+            require(obs.modalPrice > 0.0) { "Modal price must be greater than zero" }
+            require(obs.arrivalsTonnes >= 0.0) { "Arrivals cannot be negative" }
+
+            val docRef = db.collection("users").document(uid).collection("marketObservations").document()
+            path = docRef.path
+            val payload = buildMap<String, Any> {
+                put("crop", obs.crop.trim())
+                put("district", obs.district.trim())
+                put("market", obs.market.trim())
+                put("observationDate", obs.observationDate.trim())
+                put("minPrice", obs.minPrice)
+                put("maxPrice", obs.maxPrice)
+                put("modalPrice", obs.modalPrice)
+                put("arrivalsTonnes", obs.arrivalsTonnes)
+                put("sourceType", obs.sourceType)
+                if (obs.notes.isNotBlank()) put("notes", obs.notes.trim().take(500))
+                put("createdAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addListing(listing: ProduceListing): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauth"}/listings"
+        return try {
+            val uid = requireUserId()
+            require(listing.quantityQuintals > 0.0) { "Quantity must be positive" }
+            require(listing.expectedPrice > 0.0) { "Expected price must be positive" }
+            val docRef = db.collection("users").document(uid).collection("listings").document()
+            path = docRef.path
+            val payload = buildMap<String, Any> {
+                put("crop", listing.crop.trim())
+                put("district", listing.district.trim())
+                put("quantityQuintals", listing.quantityQuintals)
+                put("expectedPrice", listing.expectedPrice)
+                put("grade", listing.grade)
+                put("status", "open")
+                if (listing.notes.isNotBlank()) put("notes", listing.notes.trim().take(500))
+                put("createdAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateListingStatus(listingId: String, newStatus: String): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauth"}/listings/$listingId"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid).collection("listings").document(listingId)
+            path = docRef.path
+            docRef.update(
+                mapOf("status" to newStatus, "updatedAt" to FieldValue.serverTimestamp())
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addSoilReport(report: SoilReport): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauth"}/soilReports"
+        return try {
+            val uid = requireUserId()
+            require(report.ph in 0.0..14.0) { "Soil pH must be between 0 and 14" }
+            require(report.moisturePct in 0.0..100.0) { "Moisture must be 0–100%" }
+            val docRef = db.collection("users").document(uid).collection("soilReports").document()
+            path = docRef.path
+            val payload = buildMap<String, Any> {
+                put("crop", report.crop.trim())
+                put("testDate", report.testDate.trim())
+                put("nitrogen", report.nitrogen)
+                put("phosphorus", report.phosphorus)
+                put("potassium", report.potassium)
+                put("ph", report.ph)
+                put("ec", report.ec)
+                put("moisturePct", report.moisturePct)
+                if (report.notes.isNotBlank()) put("notes", report.notes.trim().take(500))
+                put("createdAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addInsuranceDraft(draft: InsuranceDraft): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauth"}/insuranceDrafts"
+        return try {
+            val uid = requireUserId()
+            require(draft.areaHectares > 0.0) { "Area must be greater than zero" }
+            val docRef = db.collection("users").document(uid).collection("insuranceDrafts").document()
+            path = docRef.path
+            val payload = mapOf(
+                "crop" to draft.crop.trim(),
+                "district" to draft.district.trim(),
+                "season" to draft.season,
+                "areaHectares" to draft.areaHectares,
+                "sumInsured" to draft.sumInsured,
+                "estimatedPremium" to draft.estimatedPremium,
+                "status" to draft.status,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addPriceAlert(alert: PriceAlert): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauth"}/alerts"
+        return try {
+            val uid = requireUserId()
+            require(alert.thresholdPrice > 0.0) { "Threshold price must be greater than zero" }
+            val docRef = db.collection("users").document(uid).collection("alerts").document()
+            path = docRef.path
+            val payload = buildMap<String, Any> {
+                put("crop", alert.crop.trim())
+                put("district", alert.district.trim())
+                put("condition", alert.condition)
+                put("thresholdPrice", alert.thresholdPrice)
+                put("active", alert.active)
+                if (alert.notes.isNotBlank()) put("notes", alert.notes.trim().take(300))
+                put("createdAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun togglePriceAlert(alertId: String, active: Boolean): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauth"}/alerts/$alertId"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid).collection("alerts").document(alertId)
+            path = docRef.path
+            docRef.update(
+                mapOf("active" to active, "updatedAt" to FieldValue.serverTimestamp())
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteDocument(subcollection: String, docId: String): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauth"}/$subcollection/$docId"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid).collection(subcollection).document(docId)
+            path = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+}

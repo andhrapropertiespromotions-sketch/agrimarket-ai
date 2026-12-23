@@ -1,0 +1,115 @@
+{
+  "entities": {
+    "MarketObservation": {
+      "title": "MarketObservation",
+      "description": "User-entered or imported mandi price and arrival observation in INR per quintal.",
+      "type": "object",
+      "properties": {
+        "crop": { "type": "string", "description": "Commodity name (e.g., Tomato, Onion, Dry Chilli, Paddy, Maize)." },
+        "district": { "type": "string", "description": "Andhra Pradesh district name." },
+        "market": { "type": "string", "description": "Mandi / market yard name." },
+        "observationDate": { "type": "string", "description": "ISO date string yyyy-MM-dd." },
+        "minPrice": { "type": "number", "description": "Minimum mandi price in INR/quintal." },
+        "maxPrice": { "type": "number", "description": "Maximum mandi price in INR/quintal." },
+        "modalPrice": { "type": "number", "description": "Modal mandi price in INR/quintal." },
+        "arrivalsTonnes": { "type": "number", "description": "Arrival quantity in metric tonnes." },
+        "sourceType": { "type": "string", "enum": ["MANUAL_USER", "CSV_IMPORT", "AGMARKNET_REF"] },
+        "notes": { "type": "string", "description": "Optional observation notes." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["crop", "district", "market", "observationDate", "minPrice", "maxPrice", "modalPrice", "arrivalsTonnes", "sourceType", "createdAt", "updatedAt"]
+    },
+    "ProduceListing": {
+      "title": "ProduceListing",
+      "description": "Farmer direct-selling produce listing for matching with industry buyers.",
+      "type": "object",
+      "properties": {
+        "crop": { "type": "string" },
+        "district": { "type": "string" },
+        "quantityQuintals": { "type": "number" },
+        "expectedPrice": { "type": "number" },
+        "grade": { "type": "string", "enum": ["A", "B", "C", "FAQ"] },
+        "status": { "type": "string", "enum": ["open", "reserved", "sold", "closed"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["crop", "district", "quantityQuintals", "expectedPrice", "grade", "status", "createdAt", "updatedAt"]
+    },
+    "SoilReport": {
+      "title": "SoilReport",
+      "description": "Farmer Soil Health Card values used for nutrient deficiency correlation.",
+      "type": "object",
+      "properties": {
+        "crop": { "type": "string" },
+        "testDate": { "type": "string", "description": "Soil test date yyyy-MM-dd." },
+        "nitrogen": { "type": "number", "description": "Available Nitrogen in kg/ha." },
+        "phosphorus": { "type": "number", "description": "Available Phosphorus in kg/ha." },
+        "potassium": { "type": "number", "description": "Available Potassium in kg/ha." },
+        "ph": { "type": "number", "description": "Soil pH (0-14)." },
+        "ec": { "type": "number", "description": "Electrical conductivity in dS/m." },
+        "moisturePct": { "type": "number", "description": "Soil moisture percentage (0-100)." },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["crop", "testDate", "nitrogen", "phosphorus", "potassium", "ph", "ec", "moisturePct", "createdAt", "updatedAt"]
+    },
+    "InsuranceDraft": {
+      "title": "InsuranceDraft",
+      "description": "PMFBY crop insurance preparation summary before user redirects to official portal.",
+      "type": "object",
+      "properties": {
+        "crop": { "type": "string" },
+        "district": { "type": "string" },
+        "season": { "type": "string", "enum": ["KHARIF", "RABI", "HORTICULTURAL"] },
+        "areaHectares": { "type": "number" },
+        "sumInsured": { "type": "number" },
+        "estimatedPremium": { "type": "number" },
+        "status": { "type": "string", "enum": ["PREPARED", "READY_FOR_PORTAL"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["crop", "district", "season", "areaHectares", "sumInsured", "estimatedPremium", "status", "createdAt", "updatedAt"]
+    },
+    "PriceAlert": {
+      "title": "PriceAlert",
+      "description": "Configurable farmer alert for commodity price thresholds.",
+      "type": "object",
+      "properties": {
+        "crop": { "type": "string" },
+        "district": { "type": "string" },
+        "condition": { "type": "string", "enum": ["ABOVE", "BELOW"] },
+        "thresholdPrice": { "type": "number" },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["crop", "district", "condition", "thresholdPrice", "active", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/marketObservations/{observationId}": {
+      "schema": { "$ref": "#/entities/MarketObservation" },
+      "description": "Per-user mandi price and arrival observations."
+    },
+    "/users/{userId}/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/ProduceListing" },
+      "description": "Per-user direct farmer-to-industry produce listings."
+    },
+    "/users/{userId}/soilReports/{reportId}": {
+      "schema": { "$ref": "#/entities/SoilReport" },
+      "description": "Per-user Soil Health Card records."
+    },
+    "/users/{userId}/insuranceDrafts/{draftId}": {
+      "schema": { "$ref": "#/entities/InsuranceDraft" },
+      "description": "Per-user PMFBY crop insurance preparation drafts."
+    },
+    "/users/{userId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/PriceAlert" },
+      "description": "Per-user commodity price threshold alerts."
+    }
+  }
+}

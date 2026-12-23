@@ -1,0 +1,6 @@
+{
+  "name": "AgriMarket AI",
+  "description": "AI-powered agricultural market intelligence, forecasting, weather analytics, crop health screening, and direct selling platform for Andhra Pradesh.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

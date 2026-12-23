@@ -1,0 +1,198 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // Entity validators
+    function isValidMarketObservation(data) {
+      return data.crop is string && data.crop.size() >= 2 && data.crop.size() <= 60 &&
+        data.district is string && data.district.size() >= 2 && data.district.size() <= 60 &&
+        data.market is string && data.market.size() >= 2 && data.market.size() <= 80 &&
+        isValidIsoDate(data.observationDate) &&
+        data.minPrice is number && data.minPrice >= 0 && data.minPrice <= 500000 &&
+        data.maxPrice is number && data.maxPrice >= data.minPrice && data.maxPrice <= 500000 &&
+        data.modalPrice is number && data.modalPrice > 0 && data.modalPrice <= 500000 &&
+        data.arrivalsTonnes is number && data.arrivalsTonnes >= 0 && data.arrivalsTonnes <= 100000 &&
+        data.sourceType in ['MANUAL_USER', 'CSV_IMPORT', 'AGMARKNET_REF'] &&
+        isOptionalString(data, 'notes', 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProduceListing(data) {
+      return data.crop is string && data.crop.size() >= 2 && data.crop.size() <= 60 &&
+        data.district is string && data.district.size() >= 2 && data.district.size() <= 60 &&
+        data.quantityQuintals is number && data.quantityQuintals > 0 && data.quantityQuintals <= 100000 &&
+        data.expectedPrice is number && data.expectedPrice > 0 && data.expectedPrice <= 500000 &&
+        data.grade in ['A', 'B', 'C', 'FAQ'] &&
+        data.status in ['open', 'reserved', 'sold', 'closed'] &&
+        isOptionalString(data, 'notes', 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSoilReport(data) {
+      return data.crop is string && data.crop.size() >= 2 && data.crop.size() <= 60 &&
+        isValidIsoDate(data.testDate) &&
+        data.nitrogen is number && data.nitrogen >= 0 && data.nitrogen <= 2000 &&
+        data.phosphorus is number && data.phosphorus >= 0 && data.phosphorus <= 1000 &&
+        data.potassium is number && data.potassium >= 0 && data.potassium <= 2000 &&
+        data.ph is number && data.ph >= 0 && data.ph <= 14 &&
+        data.ec is number && data.ec >= 0 && data.ec <= 50 &&
+        data.moisturePct is number && data.moisturePct >= 0 && data.moisturePct <= 100 &&
+        isOptionalString(data, 'notes', 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInsuranceDraft(data) {
+      return data.crop is string && data.crop.size() >= 2 && data.crop.size() <= 60 &&
+        data.district is string && data.district.size() >= 2 && data.district.size() <= 60 &&
+        data.season in ['KHARIF', 'RABI', 'HORTICULTURAL'] &&
+        data.areaHectares is number && data.areaHectares > 0 && data.areaHectares <= 5000 &&
+        data.sumInsured is number && data.sumInsured > 0 && data.sumInsured <= 100000000 &&
+        data.estimatedPremium is number && data.estimatedPremium >= 0 && data.estimatedPremium <= data.sumInsured &&
+        data.status in ['PREPARED', 'READY_FOR_PORTAL'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPriceAlert(data) {
+      return data.crop is string && data.crop.size() >= 2 && data.crop.size() <= 60 &&
+        data.district is string && data.district.size() >= 2 && data.district.size() <= 60 &&
+        data.condition in ['ABOVE', 'BELOW'] &&
+        data.thresholdPrice is number && data.thresholdPrice > 0 && data.thresholdPrice <= 500000 &&
+        data.active is bool &&
+        isOptionalString(data, 'notes', 300) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // 1. User-scoped mandi observations
+    match /users/{userId}/marketObservations/{observationId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(observationId);
+      allow create: if isOwner(userId) &&
+        isValidId(observationId) &&
+        incoming().keys().hasAll(['crop', 'district', 'market', 'observationDate', 'minPrice', 'maxPrice', 'modalPrice', 'arrivalsTonnes', 'sourceType', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['crop', 'district', 'market', 'observationDate', 'minPrice', 'maxPrice', 'modalPrice', 'arrivalsTonnes', 'sourceType', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidMarketObservation(incoming());
+      allow update: if isOwner(userId) &&
+        isValidId(observationId) &&
+        isValidMarketObservation(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['crop', 'district', 'market', 'observationDate', 'minPrice', 'maxPrice', 'modalPrice', 'arrivalsTonnes', 'sourceType', 'notes', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(observationId);
+    }
+
+    // 2. User-scoped direct selling listings (terminal state locked once 'closed' or 'sold')
+    match /users/{userId}/listings/{listingId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(listingId);
+      allow create: if isOwner(userId) &&
+        isValidId(listingId) &&
+        incoming().keys().hasAll(['crop', 'district', 'quantityQuintals', 'expectedPrice', 'grade', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['crop', 'district', 'quantityQuintals', 'expectedPrice', 'grade', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+        incoming().status == 'open' &&
+        isValidProduceListing(incoming());
+      allow update: if isOwner(userId) &&
+        isValidId(listingId) &&
+        isValidProduceListing(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        existing().status in ['open', 'reserved'] &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['quantityQuintals', 'expectedPrice', 'grade', 'notes', 'updatedAt'])
+        );
+      allow delete: if isOwner(userId) && isValidId(listingId);
+    }
+
+    // 3. User-scoped soil health reports
+    match /users/{userId}/soilReports/{reportId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(reportId);
+      allow create: if isOwner(userId) &&
+        isValidId(reportId) &&
+        incoming().keys().hasAll(['crop', 'testDate', 'nitrogen', 'phosphorus', 'potassium', 'ph', 'ec', 'moisturePct', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['crop', 'testDate', 'nitrogen', 'phosphorus', 'potassium', 'ph', 'ec', 'moisturePct', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidSoilReport(incoming());
+      allow update: if isOwner(userId) &&
+        isValidId(reportId) &&
+        isValidSoilReport(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['crop', 'testDate', 'nitrogen', 'phosphorus', 'potassium', 'ph', 'ec', 'moisturePct', 'notes', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(reportId);
+    }
+
+    // 4. User-scoped PMFBY insurance preparation drafts
+    match /users/{userId}/insuranceDrafts/{draftId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(draftId);
+      allow create: if isOwner(userId) &&
+        isValidId(draftId) &&
+        incoming().keys().hasAll(['crop', 'district', 'season', 'areaHectares', 'sumInsured', 'estimatedPremium', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['crop', 'district', 'season', 'areaHectares', 'sumInsured', 'estimatedPremium', 'status', 'createdAt', 'updatedAt']) &&
+        isValidInsuranceDraft(incoming());
+      allow update: if isOwner(userId) &&
+        isValidId(draftId) &&
+        isValidInsuranceDraft(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'areaHectares', 'sumInsured', 'estimatedPremium', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(draftId);
+    }
+
+    // 5. User-scoped custom price alerts
+    match /users/{userId}/alerts/{alertId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(alertId);
+      allow create: if isOwner(userId) &&
+        isValidId(alertId) &&
+        incoming().keys().hasAll(['crop', 'district', 'condition', 'thresholdPrice', 'active', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['crop', 'district', 'condition', 'thresholdPrice', 'active', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidPriceAlert(incoming());
+      allow update: if isOwner(userId) &&
+        isValidId(alertId) &&
+        isValidPriceAlert(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['condition', 'thresholdPrice', 'active', 'notes', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(alertId);
+    }
+  }
+}
