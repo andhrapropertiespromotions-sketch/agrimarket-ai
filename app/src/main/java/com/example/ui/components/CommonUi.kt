@@ -32,6 +32,12 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AgriReferenceData
 import com.example.data.ApDistrict
 import com.example.data.CommodityInfo
+import com.example.data.TargetState
+import androidx.compose.ui.platform.testTag
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material.icons.rounded.LocationOn
 
 @Composable
 fun AgriCard(
@@ -157,13 +163,43 @@ fun ProvenanceNotice(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun CropDistrictSelectorBar(
+    selectedState: TargetState,
     selectedCrop: CommodityInfo,
     selectedDistrict: ApDistrict,
+    selectedMandi: String,
     isTelugu: Boolean,
+    onSelectState: (TargetState) -> Unit,
     onSelectCrop: (CommodityInfo) -> Unit,
-    onSelectDistrict: (ApDistrict) -> Unit
+    onSelectDistrict: (ApDistrict) -> Unit,
+    onSelectMandi: (String) -> Unit
 ) {
+    val stateDistricts = AgriReferenceData.districtsForState(selectedState)
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // State selector (Andhra Pradesh | Telangana only)
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        ) {
+            TargetState.entries.forEachIndexed { idx, st ->
+                SegmentedButton(
+                    selected = selectedState == st,
+                    onClick = { onSelectState(st) },
+                    shape = SegmentedButtonDefaults.itemShape(idx, TargetState.entries.size),
+                    modifier = Modifier.testTag("state_toggle_${st.shortCode.lowercase()}")
+                ) {
+                    Text(
+                        if (isTelugu) st.teluguName else st.displayName,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // 14 Commodities row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -190,6 +226,8 @@ fun CropDistrictSelectorBar(
             }
             Spacer(Modifier.width(8.dp))
         }
+
+        // Districts row for active state
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -197,7 +235,7 @@ fun CropDistrictSelectorBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Spacer(Modifier.width(8.dp))
-            AgriReferenceData.districts.forEach { dist ->
+            stateDistricts.forEach { dist ->
                 val selected = dist.name == selectedDistrict.name
                 FilterChip(
                     selected = selected,
@@ -211,6 +249,42 @@ fun CropDistrictSelectorBar(
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+
+        // Mandi yards row for active district
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                Icons.Rounded.LocationOn,
+                contentDescription = "Mandi yards",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            selectedDistrict.mandis.forEach { mandi ->
+                val selected = mandi == selectedMandi
+                FilterChip(
+                    selected = selected,
+                    onClick = { onSelectMandi(mandi) },
+                    label = {
+                        Text(
+                            mandi,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 )
             }

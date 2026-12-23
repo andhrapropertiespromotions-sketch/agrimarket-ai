@@ -30,9 +30,10 @@ data class CurrentWeatherDto(
 @JsonClass(generateAdapter = true)
 data class DailyWeatherDto(
     val time: List<String> = emptyList(),
-    @Json(name = "temperature_2m_max") val tempMax: List<Double> = emptyList(),
-    @Json(name = "temperature_2m_min") val tempMin: List<Double> = emptyList(),
-    @Json(name = "precipitation_sum") val precipitationSum: List<Double> = emptyList()
+    @Json(name = "temperature_2m_max") val tempMax: List<Double?> = emptyList(),
+    @Json(name = "temperature_2m_min") val tempMin: List<Double?> = emptyList(),
+    @Json(name = "temperature_2m_mean") val tempMean: List<Double?> = emptyList(),
+    @Json(name = "precipitation_sum") val precipitationSum: List<Double?> = emptyList()
 )
 
 interface OpenMeteoApi {
@@ -44,6 +45,18 @@ interface OpenMeteoApi {
         @Query("daily") daily: String = "temperature_2m_max,temperature_2m_min,precipitation_sum",
         @Query("timezone") timezone: String = "Asia/Kolkata",
         @Query("forecast_days") forecastDays: Int = 7
+    ): OpenMeteoResponse
+}
+
+interface OpenMeteoArchiveApi {
+    @GET("v1/archive")
+    suspend fun getHistoricalArchive(
+        @Query("latitude") latitude: Double,
+        @Query("longitude") longitude: Double,
+        @Query("start_date") startDate: String,
+        @Query("end_date") endDate: String,
+        @Query("daily") daily: String = "temperature_2m_mean,precipitation_sum",
+        @Query("timezone") timezone: String = "Asia/Kolkata"
     ): OpenMeteoResponse
 }
 
@@ -65,9 +78,16 @@ data class DailyWeatherItem(
     val rainMm: Double
 )
 
+data class DailyArchiveWeather(
+    val date: String,
+    val tempMeanC: Double,
+    val rainMm: Double
+)
+
 class OpenMeteoRepository {
     private val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
-    private val api: OpenMeteoApi by lazy {
+
+    private val forecastApi: OpenMeteoApi by lazy {
         Retrofit.Builder()
             .baseUrl("https://api.open-meteo.com/")
             .addConverterFactory(MoshiConverterFactory.create(moshi))
@@ -75,9 +95,17 @@ class OpenMeteoRepository {
             .create(OpenMeteoApi::class.java)
     }
 
+    private val archiveApi: OpenMeteoArchiveApi by lazy {
+        Retrofit.Builder()
+            .baseUrl("https://archive-api.open-meteo.com/")
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(OpenMeteoArchiveApi::class.java)
+    }
+
     suspend fun fetchDistrictWeather(district: ApDistrict): Result<DistrictWeather> {
         return try {
-            val res = api.getForecast(
+            val res = forecastApi.getForecast(
                 latitude = district.latitude,
                 longitude = district.longitude
             )
@@ -103,6 +131,37 @@ class OpenMeteoRepository {
                     dailyForecast = items
                 )
             )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Fetches REAL 5-year daily historical temperature & rainfall from Open-Meteo Archive API
+     * (free, no API key required) for the selected AP or Telangana district.
+     */
+    suspend fun fetchFiveYearArchiveWeather(district: ApDistrict): Result<Map<String, DailyArchiveWeather>> {
+        return try {
+            val todayEpoch = System.currentTimeMillis() / 86_400_000L
+            val startDate = AgriReferenceData.formatEpochDay(todayEpoch - 1825)
+            val endDate = AgriReferenceData.formatEpochDay(todayEpoch - 2)
+            val res = archiveApi.getHistoricalArchive(
+                latitude = district.latitude,
+                longitude = district.longitude,
+                startDate = startDate,
+                endDate = endDate
+            )
+            val daily = res.daily ?: return Result.success(emptyMap())
+            val map = LinkedHashMap<String, DailyArchiveWeather>(daily.time.size)
+            for (i in daily.time.indices) {
+                val d = daily.time[i]
+                val t = daily.tempMean.getOrNull(i) ?: continue
+                val r = daily.precipitationSum.getOrNull(i) ?: 0.0
+                map[d] = DailyArchiveWeather(d, t, r)
+            }
+            Result.success(map)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

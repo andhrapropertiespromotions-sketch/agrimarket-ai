@@ -61,9 +61,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import com.example.core.BilingualStrings
+import com.example.data.AgriReferenceData
 import com.example.data.DistrictWeather
+import com.example.data.NextYearCropRecommendation
 import com.example.data.PriceAlert
+import com.example.data.SmartAlertItem
+import com.example.data.TargetState
 import com.example.ui.AiTaskState
 import com.example.ui.MarketAnalyticsSnapshot
 import com.example.ui.WeatherUiState
@@ -80,10 +86,16 @@ fun OverviewScreen(
     snapshot: MarketAnalyticsSnapshot,
     weatherState: WeatherUiState,
     marketBriefState: AiTaskState<String>,
+    topRecommendation: NextYearCropRecommendation?,
     alerts: List<PriceAlert>,
+    smartAlerts: List<SmartAlertItem> = emptyList(),
     strings: BilingualStrings,
+    onSelectState: (TargetState) -> Unit,
     onSelectCrop: (com.example.data.CommodityInfo) -> Unit,
     onSelectDistrict: (com.example.data.ApDistrict) -> Unit,
+    onSelectMandi: (String) -> Unit,
+    onOpenFiveYear: () -> Unit,
+    onOpenNextYear: () -> Unit,
     onRefreshWeather: () -> Unit,
     onGenerateBrief: () -> Unit,
     onSpeakText: (String) -> Unit,
@@ -109,7 +121,7 @@ fun OverviewScreen(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_hero_farm_1798045828151),
-                    contentDescription = "Aerial view of Andhra Pradesh paddy and chilli farmland",
+                    contentDescription = "Aerial view of Andhra Pradesh and Telangana farmland",
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )
@@ -134,7 +146,7 @@ fun OverviewScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         StatusPill(
-                            text = if (snapshot.userObsCount > 0) "USER + REF DATA" else "REFERENCE BASELINE",
+                            text = if (snapshot.userObsCount > 0) "5Y + LIVE USER DATA" else "5Y REF • ${snapshot.state.shortCode}",
                             containerColor = Color.White.copy(alpha = 0.22f),
                             contentColor = Color.White
                         )
@@ -155,7 +167,7 @@ fun OverviewScreen(
                             color = Color.White
                         )
                         Text(
-                            text = snapshot.district.primaryMarket,
+                            text = "${snapshot.mandi} • ${if (strings.isTelugu) snapshot.state.teluguName else snapshot.state.displayName}",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.85f)
                         )
@@ -166,11 +178,15 @@ fun OverviewScreen(
 
         item {
             CropDistrictSelectorBar(
+                selectedState = snapshot.state,
                 selectedCrop = snapshot.crop,
                 selectedDistrict = snapshot.district,
+                selectedMandi = snapshot.mandi,
                 isTelugu = strings.isTelugu,
+                onSelectState = onSelectState,
                 onSelectCrop = onSelectCrop,
-                onSelectDistrict = onSelectDistrict
+                onSelectDistrict = onSelectDistrict,
+                onSelectMandi = onSelectMandi
             )
         }
 
@@ -228,13 +244,96 @@ fun OverviewScreen(
                         modifier = Modifier.weight(1f)
                     )
                     KpiTile(
-                        label = strings.pick("Highest AP Yard", "అత్యధిక జిల్లా ధర"),
+                        label = strings.pick("Highest ${snapshot.state.shortCode} Yard", "అత్యధిక జిల్లా ధర"),
                         value = "₹${"%.0f".format(topDist?.second ?: 0.0)}",
                         subtitle = topDist?.first ?: "",
                         icon = Icons.Rounded.Speed,
                         accent = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
+                }
+                snapshot.mspComparison?.let { msp ->
+                    Surface(
+                        color = if (msp.isBelowMsp) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
+                        else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (msp.isBelowMsp) {
+                                "⚠ Below indicative MSP (₹${"%.0f".format(msp.entry.mspPerQuintal)}/q) by ₹${"%.0f".format(-msp.diffPerQuintal)}/q — check govt procurement."
+                            } else {
+                                "✓ Above indicative MSP (₹${"%.0f".format(msp.entry.mspPerQuintal)}/q) by +₹${"%.0f".format(msp.diffPerQuintal)}/q."
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 5-Year Intelligence & Top Next-Year Crop Highlight
+        item {
+            val fy = snapshot.fiveYear
+            AgriCard(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                        Text(
+                            strings.pick("5-Year & Next-Year Outlook", "5 ఏళ్ల & వచ్చే ఏడాది అంచనా"),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                    StatusPill(
+                        text = "${fy.totalDaysCount}d",
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
+                    )
+                }
+                Text(
+                    "CAGR ${"%+.1f".format(fy.cagrPct)}%  •  Best selling month: ${AgriReferenceData.monthShort(fy.bestSellingMonth)}  •  Y5 sMAPE ${"%.1f".format(fy.backtestSmapePct)}%",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (topRecommendation != null) {
+                    Text(
+                        strings.pick(
+                            "Top Next-Year Crop in ${snapshot.district.name}: ${topRecommendation.crop.name} (Score ${"%.0f".format(topRecommendation.suitabilityScore)}/100, Proj ₹${"%.0f".format(topRecommendation.projectedNextYearAvg)}/q)",
+                            "${snapshot.district.teluguName}లో వచ్చే ఏడాది ఉత్తమ పంట: ${topRecommendation.crop.teluguName} (స్కోర్ ${"%.0f".format(topRecommendation.suitabilityScore)}/100)"
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
+                        onClick = onOpenFiveYear,
+                        modifier = Modifier.testTag("overview_open_5y_button")
+                    ) {
+                        Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.pick("5Y Daily", "5Y రోజువారీ"))
+                    }
+                    Button(
+                        onClick = onOpenNextYear,
+                        modifier = Modifier.testTag("overview_open_next_year_button")
+                    ) {
+                        Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.pick("Next-Year Picks", "పంట సిఫార్సు"))
+                    }
                 }
             }
         }
@@ -364,7 +463,26 @@ fun OverviewScreen(
                     }
                 }
 
-                if (snapshot.anomalies.isEmpty()) {
+                if (smartAlerts.isNotEmpty()) {
+                    smartAlerts.forEach { sa ->
+                        Surface(
+                            color = if (sa.isUrgent) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+                            else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(sa.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    Text(sa.category, style = MaterialTheme.typography.labelSmall)
+                                }
+                                Text(sa.detail, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+
+                if (snapshot.anomalies.isEmpty() && smartAlerts.isEmpty()) {
                     Text(
                         strings.pick("No statistical price shocks detected in the current window.", "ప్రస్తుత విండోలో అసాధారణ ధర మార్పులు లేవు."),
                         style = MaterialTheme.typography.bodySmall,

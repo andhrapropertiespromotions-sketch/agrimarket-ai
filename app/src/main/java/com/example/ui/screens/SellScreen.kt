@@ -56,6 +56,13 @@ import com.example.data.ApDistrict
 import com.example.data.CommodityInfo
 import com.example.data.InsuranceDraft
 import com.example.data.ProduceListing
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Handshake
+import androidx.compose.material.icons.rounded.Share
+import com.example.data.BuyerRequirement
+import com.example.data.CropCycle
+import com.example.data.FarmExpense
+import com.example.data.ShareFormatter
 import com.example.ui.components.AgriCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
@@ -68,10 +75,20 @@ fun SellScreen(
     latestPrice: Double,
     listings: List<ProduceListing>,
     insuranceDrafts: List<InsuranceDraft>,
+    buyerRequirements: List<BuyerRequirement> = emptyList(),
+    cropCycles: List<CropCycle> = emptyList(),
+    farmExpenses: List<FarmExpense> = emptyList(),
     strings: BilingualStrings,
     onCreateListing: (String, String, Double, Double, String, String) -> Unit,
     onAdvanceListingStatus: (String, String) -> Unit,
     onDeleteListing: (String) -> Unit,
+    onAddBuyerRequirement: (String, String, String, Double, Double, String, String, String) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onDeleteBuyerRequirement: (String) -> Unit = {},
+    onAddCropCycle: (String, String, String, String, Double, Double, String) -> Unit = { _, _, _, _, _, _, _ -> },
+    onAdvanceCropCycleStatus: (String, String) -> Unit = { _, _ -> },
+    onDeleteCropCycle: (String) -> Unit = {},
+    onAddFarmExpense: (String, String, Double, String, String) -> Unit = { _, _, _, _, _ -> },
+    onDeleteFarmExpense: (String) -> Unit = {},
     onSaveInsuranceDraft: (String, String, String, Double) -> Unit,
     onDeleteInsuranceDraft: (String) -> Unit
 ) {
@@ -85,36 +102,70 @@ fun SellScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SectionHeader(
-                title = strings.pick("Direct Sell & Support", "నేరుగా విక్రయం & బీమా"),
-                subtitle = strings.pick("Profit comparison, listings, storage & PMFBY prep", "లాభ పోలిక, లిస్టింగ్‌లు, నిల్వ & PMFBY బీమా")
+                title = strings.pick("Direct Sell & Farm Plan", "నేరుగా విక్రయం & పంట ప్రణాళిక"),
+                subtitle = strings.pick("Profit, listings, buyers, season calendar & PMFBY", "లాభం, లిస్టింగ్, కొనుగోలుదారులు, సీజన్ & బీమా")
             )
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 SegmentedButton(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    shape = SegmentedButtonDefaults.itemShape(0, 3),
-                    icon = { Icon(Icons.Rounded.Calculate, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                ) { Text(strings.pick("Profit", "లాభం")) }
+                    shape = SegmentedButtonDefaults.itemShape(0, 5),
+                    icon = {}
+                ) { Text(strings.pick("Profit", "లాభం"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }
                 SegmentedButton(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    shape = SegmentedButtonDefaults.itemShape(1, 3),
-                    icon = { Icon(Icons.Rounded.Storefront, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                ) { Text(strings.pick("Listings", "లిస్టింగ్")) }
+                    shape = SegmentedButtonDefaults.itemShape(1, 5),
+                    icon = {}
+                ) { Text(strings.pick("Sell", "లిస్టింగ్"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }
                 SegmentedButton(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
-                    shape = SegmentedButtonDefaults.itemShape(2, 3),
-                    icon = { Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                ) { Text(strings.pick("PMFBY", "బీమా")) }
+                    shape = SegmentedButtonDefaults.itemShape(2, 5),
+                    icon = {}
+                ) { Text(strings.pick("Buyers", "కొనుగోలు"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                SegmentedButton(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    shape = SegmentedButtonDefaults.itemShape(3, 5),
+                    icon = {}
+                ) { Text(strings.pick("Season", "సీజన్"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                SegmentedButton(
+                    selected = selectedTab == 4,
+                    onClick = { selectedTab = 4 },
+                    shape = SegmentedButtonDefaults.itemShape(4, 5),
+                    icon = {}
+                ) { Text(strings.pick("PMFBY", "బీమా"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }
             }
         }
 
         when (selectedTab) {
-            0 -> ProfitAndStoragePane(selectedCrop, latestPrice, strings)
+            0 -> ProfitAndStoragePane(selectedCrop, selectedDistrict, latestPrice, strings)
             1 -> ListingsAndStorageGuidePane(
                 selectedCrop, selectedDistrict, latestPrice, listings, strings,
                 onCreateListing, onAdvanceListingStatus, onDeleteListing
+            )
+            2 -> BuyerRequirementsBoardPane(
+                selectedCrop = selectedCrop,
+                selectedDistrict = selectedDistrict,
+                latestPrice = latestPrice,
+                requirements = buyerRequirements,
+                strings = strings,
+                onAddRequirement = onAddBuyerRequirement,
+                onDeleteRequirement = onDeleteBuyerRequirement
+            )
+            3 -> CropCalendarAndExpensePane(
+                selectedCrop = selectedCrop,
+                selectedDistrict = selectedDistrict,
+                latestPrice = latestPrice,
+                cropCycles = cropCycles,
+                farmExpenses = farmExpenses,
+                strings = strings,
+                onAddCropCycle = onAddCropCycle,
+                onAdvanceCycleStatus = onAdvanceCropCycleStatus,
+                onDeleteCycle = onDeleteCropCycle,
+                onAddExpense = onAddFarmExpense,
+                onDeleteExpense = onDeleteFarmExpense
             )
             else -> InsurancePrepPane(
                 selectedCrop, selectedDistrict, insuranceDrafts, strings,
@@ -127,9 +178,11 @@ fun SellScreen(
 @Composable
 private fun ProfitAndStoragePane(
     selectedCrop: CommodityInfo,
+    selectedDistrict: ApDistrict,
     latestPrice: Double,
     strings: BilingualStrings
 ) {
+    val context = LocalContext.current
     var qtyStr by remember { mutableStateOf("20") }
     var mandiPriceStr by remember(latestPrice) { mutableStateOf("%.0f".format(latestPrice)) }
     var directPriceStr by remember(latestPrice) { mutableStateOf("%.0f".format(latestPrice * 1.05)) }
@@ -177,7 +230,30 @@ private fun ProfitAndStoragePane(
     ) {
         item {
             AgriCard {
-                Text(strings.pick("Net Profit Comparison (${selectedCrop.name})", "లాభ పోలిక (${selectedCrop.teluguName})"), style = MaterialTheme.typography.titleMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(strings.pick("Net Profit Comparison (${selectedCrop.name})", "లాభ పోలిక (${selectedCrop.teluguName})"), style = MaterialTheme.typography.titleMedium)
+                    IconButton(
+                        onClick = {
+                            val body = ShareFormatter.profitReportText(
+                                cropName = selectedCrop.name,
+                                districtName = selectedDistrict.name,
+                                qtyQuintals = qty,
+                                mandiNet = mandiRes.netIncome,
+                                mandiProfit = mandiRes.profit,
+                                directNet = directRes.netIncome,
+                                directProfit = directRes.profit
+                            )
+                            ShareFormatter.launchShareSheet(context, "Share Profit Comparison", body)
+                        },
+                        modifier = Modifier.testTag("share_profit_button")
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Share profit comparison")
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = qtyStr, onValueChange = { qtyStr = it }, label = { Text("Qty (q)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
                     OutlinedTextField(value = commPctStr, onValueChange = { commPctStr = it }, label = { Text("Mandi Comm %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
@@ -245,6 +321,7 @@ private fun ListingsAndStorageGuidePane(
     onAdvanceListingStatus: (String, String) -> Unit,
     onDeleteListing: (String) -> Unit
 ) {
+    val context = LocalContext.current
     var qtyStr by remember { mutableStateOf("25") }
     var priceStr by remember(latestPrice) { mutableStateOf("%.0f".format(latestPrice * 1.04)) }
     var grade by remember { mutableStateOf("A") }
@@ -316,6 +393,15 @@ private fun ListingsAndStorageGuidePane(
                             OutlinedButton(onClick = { onAdvanceListingStatus(item.id, "closed") }) { Text("Close") }
                         }
                         Spacer(Modifier.weight(1f))
+                        IconButton(onClick = {
+                            ShareFormatter.launchShareSheet(
+                                context,
+                                "Produce Listing: ${item.crop}",
+                                ShareFormatter.listingCardText(item)
+                            )
+                        }) {
+                            Icon(Icons.Rounded.Share, contentDescription = "Share listing")
+                        }
                         IconButton(onClick = { onDeleteListing(item.id) }) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete listing")
                         }

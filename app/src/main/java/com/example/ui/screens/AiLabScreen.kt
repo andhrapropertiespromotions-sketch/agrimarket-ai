@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,11 +26,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -54,21 +62,41 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.core.BilingualStrings
+import com.example.data.AdvancedAnalyticsEngine
+import com.example.data.AiReasoningMode
+import com.example.data.ChatChartType
+import com.example.data.KccQueryRecord
+import com.example.data.PowerBiExportScope
+import com.example.data.QuantAnalyticsSnapshot
 import com.example.ui.ChatBubble
+import com.example.ui.KccUiState
 import com.example.ui.MarketAnalyticsSnapshot
 import com.example.ui.components.AgriCard
-import com.example.ui.components.RegressionScatterChart
+import com.example.ui.components.ChatPlotCard
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.StatusPill
 
 @Composable
 fun AiLabScreen(
     snapshot: MarketAnalyticsSnapshot,
+    quantAnalytics: QuantAnalyticsSnapshot = remember(snapshot.series) { AdvancedAnalyticsEngine.compute(snapshot.series) },
+    exportingPowerBi: Boolean = false,
+    pushingPowerBi: Boolean = false,
     messages: List<ChatBubble>,
     streamingText: String?,
     chatBusy: Boolean,
     chatError: String?,
+    kccState: KccUiState = KccUiState.MissingKey,
+    aiReasoningMode: AiReasoningMode = AiReasoningMode.AUTO_VISUAL,
     strings: BilingualStrings,
     onSendChat: (String) -> Unit,
+    onSetReasoningMode: (AiReasoningMode) -> Unit = {},
+    onGeneratePlot: (ChatChartType) -> Unit = {},
+    onGenerateAllPlots: () -> Unit = {},
+    onSwitchChartType: (Long, Int, ChatChartType) -> Unit = { _, _, _ -> },
+    onRefreshKcc: () -> Unit = {},
+    onExportPowerBiZip: (Uri, PowerBiExportScope) -> Unit = { _, _ -> },
+    onPushPowerBiTick: (String) -> Unit = {},
     onSpeakText: (String) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -82,36 +110,75 @@ fun AiLabScreen(
         ) {
             SectionHeader(
                 title = strings.pick("AI Assistant & Data Lab", "AI సహాయకుడు & డేటా ల్యాబ్"),
-                subtitle = strings.pick("Grounded Gemini chat, voice input & statistical engine", "Gemini వాయిస్ చాట్ & గణాంక విశ్లేషణ")
+                subtitle = strings.pick("Gemini chat, AI Tools (Grader, Advisor, Coach), data lab & KCC", "Gemini చాట్, AI టూల్స్, డేటా ల్యాబ్ & KCC")
             )
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 SegmentedButton(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    shape = SegmentedButtonDefaults.itemShape(0, 2),
-                    icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                ) { Text(strings.pick("Gemini Chat", "Gemini చాట్")) }
+                    shape = SegmentedButtonDefaults.itemShape(0, 4),
+                    icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                ) { Text(strings.pick("Chat", "చాట్"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }
                 SegmentedButton(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    shape = SegmentedButtonDefaults.itemShape(1, 2),
-                    icon = { Icon(Icons.Rounded.Science, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                ) { Text(strings.pick("Data Science", "డేటా సైన్స్")) }
+                    shape = SegmentedButtonDefaults.itemShape(1, 4),
+                    icon = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                    modifier = Modifier.testTag("ai_lab_tab_tools")
+                ) { Text(strings.pick("AI Tools", "టూల్స్"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                SegmentedButton(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    shape = SegmentedButtonDefaults.itemShape(2, 4),
+                    icon = { Icon(Icons.Rounded.Science, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                ) { Text(strings.pick("Data", "డేటా"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                SegmentedButton(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    shape = SegmentedButtonDefaults.itemShape(3, 4),
+                    icon = { Icon(Icons.Rounded.SupportAgent, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                    modifier = Modifier.testTag("ai_lab_tab_kcc")
+                ) { Text(strings.pick("KCC", "KCC"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }
             }
         }
 
-        if (selectedTab == 0) {
-            GeminiAssistantPane(
+        when (selectedTab) {
+            0 -> GeminiAssistantPane(
                 messages = messages,
                 streamingText = streamingText,
                 busy = chatBusy,
                 error = chatError,
+                reasoningMode = aiReasoningMode,
                 strings = strings,
                 onSend = onSendChat,
+                onSetReasoningMode = onSetReasoningMode,
+                onGeneratePlot = onGeneratePlot,
+                onGenerateAllPlots = onGenerateAllPlots,
+                onSwitchChartType = onSwitchChartType,
                 onSpeak = onSpeakText
             )
-        } else {
-            DataScienceLabPane(snapshot = snapshot, strings = strings)
+            1 -> AiToolsPane(
+                snapshot = snapshot,
+                quant = quantAnalytics,
+                strings = strings,
+                onSpeakText = onSpeakText
+            )
+            2 -> AnalyticsPowerBiPane(
+                snapshot = snapshot,
+                quant = quantAnalytics,
+                exportingPowerBi = exportingPowerBi,
+                pushingPowerBi = pushingPowerBi,
+                strings = strings,
+                onExportPowerBiZip = onExportPowerBiZip,
+                onPushPowerBiTick = onPushPowerBiTick
+            )
+            else -> KccLivePane(
+                snapshot = snapshot,
+                kccState = kccState,
+                strings = strings,
+                onRefresh = onRefreshKcc,
+                onSpeak = onSpeakText
+            )
         }
     }
 }
@@ -122,8 +189,13 @@ private fun GeminiAssistantPane(
     streamingText: String?,
     busy: Boolean,
     error: String?,
+    reasoningMode: AiReasoningMode,
     strings: BilingualStrings,
     onSend: (String) -> Unit,
+    onSetReasoningMode: (AiReasoningMode) -> Unit,
+    onGeneratePlot: (ChatChartType) -> Unit,
+    onGenerateAllPlots: () -> Unit,
+    onSwitchChartType: (Long, Int, ChatChartType) -> Unit,
     onSpeak: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -158,23 +230,48 @@ private fun GeminiAssistantPane(
     }
 
     val quickPrompts = if (strings.isTelugu) {
-        listOf("ఏ జిల్లాలో ధర ఎక్కువ?", "7 రోజుల అంచనా వివరించండి", "వర్షపాతం ధర సంబంధం ఏమిటి?")
+        listOf("అన్ని చార్ట్లు చూపించు", "వచ్చే ఏడాది ఏ పంట వేయాలి?", "బార్ చార్ట్: జిల్లాల పోలిక", "లైన్ ప్లాట్: 5 ఏళ్ల ట్రెండ్")
     } else {
-        listOf("Which AP district has highest price?", "Explain the 7-day forecast", "How does rainfall correlate with price?")
+        listOf("Show all plots for this crop", "Bar chart comparing districts", "Scatter plot: rain & arrivals", "Radar scorecard & forecast")
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        // Real Gemini NLP Reasoning Mode Selector
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AiReasoningMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = reasoningMode == mode,
+                    onClick = { onSetReasoningMode(mode) },
+                    label = { Text(mode.label, style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.testTag("ai_mode_${mode.name.lowercase()}")
+                )
+            }
+            Text(
+                reasoningMode.modelLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(messages, key = { it.id }) { msg ->
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (msg.fromUser) Arrangement.End else Arrangement.Start
+                    horizontalAlignment = if (msg.fromUser) Alignment.End else Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
                         color = if (msg.fromUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
@@ -183,10 +280,23 @@ private fun GeminiAssistantPane(
                         tonalElevation = if (msg.fromUser) 0.dp else 1.dp,
                         modifier = Modifier.padding(
                             start = if (msg.fromUser) 44.dp else 0.dp,
-                            end = if (msg.fromUser) 0.dp else 32.dp
+                            end = if (msg.fromUser) 0.dp else 18.dp
                         )
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (!msg.fromUser && !msg.modelBadge.isNullOrBlank()) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(50.dp)
+                                ) {
+                                    Text(
+                                        msg.modelBadge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                             Text(msg.text, style = MaterialTheme.typography.bodyMedium)
                             if (!msg.fromUser) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -200,6 +310,16 @@ private fun GeminiAssistantPane(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // Render all inline interactive charts attached to this assistant message
+                    if (!msg.fromUser && msg.charts.isNotEmpty()) {
+                        msg.charts.forEachIndexed { idx, spec ->
+                            ChatPlotCard(
+                                spec = spec,
+                                onSwitchType = { nextType -> onSwitchChartType(msg.id, idx, nextType) }
+                            )
                         }
                     }
                 }
@@ -218,7 +338,7 @@ private fun GeminiAssistantPane(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                Text("Gemini is analyzing live data…", style = MaterialTheme.typography.bodySmall)
+                                Text("${reasoningMode.badge} is generating answer & plots…", style = MaterialTheme.typography.bodySmall)
                             }
                         } else {
                             Text(streamingText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
@@ -239,12 +359,36 @@ private fun GeminiAssistantPane(
             }
         }
 
-        // Quick prompt chips
+        // Instant Visual Plot Palette (All 9 Plots + All-Plots Showcase)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AssistChip(
+                onClick = onGenerateAllPlots,
+                leadingIcon = { Icon(Icons.Rounded.BarChart, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text(strings.pick("All 9 Plots", "అన్ని 9 ప్లాట్లు"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) },
+                modifier = Modifier.testTag("chat_all_plots_button")
+            )
+            ChatChartType.entries.forEach { plotType ->
+                AssistChip(
+                    onClick = { onGeneratePlot(plotType) },
+                    label = { Text(plotType.shortLabel, style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.testTag("chat_plot_${plotType.name.lowercase()}")
+                )
+            }
+        }
+
+        // Quick NLP prompt chips
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             quickPrompts.forEach { q ->
@@ -311,100 +455,165 @@ private fun GeminiAssistantPane(
 }
 
 @Composable
-private fun DataScienceLabPane(
+private fun KccLivePane(
     snapshot: MarketAnalyticsSnapshot,
-    strings: BilingualStrings
+    kccState: KccUiState,
+    strings: BilingualStrings,
+    onRefresh: () -> Unit,
+    onSpeak: (String) -> Unit
 ) {
-    val st = snapshot.stats
+    var query by remember { mutableStateOf("") }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
+        item(key = "kcc_header_card") {
             AgriCard {
-                Text(strings.pick("Descriptive Statistics (n=${st.count})", "గణాంక విశ్లేషణ (n=${st.count})"), style = MaterialTheme.typography.titleMedium)
-                Text("${snapshot.crop.name} • ${snapshot.district.name} • Source: ${snapshot.latestPoint?.source}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(4.dp))
-                StatRow("Mean", "₹${"%.0f".format(st.mean)}", "Median", "₹${"%.0f".format(st.median)}")
-                StatRow("Std Dev", "₹${"%.0f".format(st.stdDev)}", "CV (%)", "${"%.1f".format(st.coeffOfVariationPct)}%")
-                StatRow("IQR", "₹${"%.0f".format(st.iqr)}", "Skewness", "${"%.2f".format(st.skewness)}")
-                StatRow("Min", "₹${"%.0f".format(st.min)}", "Max", "₹${"%.0f".format(st.max)}")
-            }
-        }
-
-        item {
-            AgriCard {
-                Text(strings.pick("Correlation Matrix (Pearson r)", "సహసంబంధ విశ్లేషణ (Pearson r)"), style = MaterialTheme.typography.titleMedium)
-                Text("Correlation measures linear association — never causation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                CorrBar("Price ↔ Arrivals", snapshot.priceArrivalReg.pearsonR)
-                CorrBar("Price ↔ Rainfall", snapshot.priceRainReg.pearsonR)
-                CorrBar("Price ↔ Temperature", snapshot.priceTempReg.pearsonR)
-            }
-        }
-
-        item {
-            AgriCard {
-                Text(strings.pick("Linear Regression: Price vs Arrivals", "రేఖీయ ప్రతిగమనం: ధర vs ఆగమనాలు"), style = MaterialTheme.typography.titleMedium)
-                RegressionScatterChart(
-                    xs = snapshot.series.map { it.arrivalsTonnes },
-                    ys = snapshot.series.map { it.modalPrice },
-                    regression = snapshot.priceArrivalReg,
-                    xLabel = "Arrivals (t)",
-                    yLabel = "Price (₹/q)"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            strings.pick("Kisan Call Centre Live Logs", "కిసాన్ కాల్ సెంటర్ లైవ్ ప్రశ్నలు"),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            "data.gov.in • ${snapshot.state.displayName} (KCC Advisory Feed)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = onRefresh,
+                        modifier = Modifier.testTag("refresh_kcc_button")
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh KCC logs")
+                    }
+                }
+                Text(
+                    "Note: This data.gov.in endpoint provides real farmer advisory Q&A logs (crops, pests, schemes & expert answers), not daily mandi prices.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        item {
-            AgriCard {
-                Text(strings.pick("Linear Regression: Price vs Rainfall", "రేఖీయ ప్రతిగమనం: ధర vs వర్షపాతం"), style = MaterialTheme.typography.titleMedium)
-                RegressionScatterChart(
-                    xs = snapshot.series.map { it.rainfallMm },
-                    ys = snapshot.series.map { it.modalPrice },
-                    regression = snapshot.priceRainReg,
-                    xLabel = "Rainfall (mm)",
-                    yLabel = "Price (₹/q)"
-                )
+        when (kccState) {
+            KccUiState.MissingKey -> {
+                item(key = "kcc_missing_key") {
+                    AgriCard(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)) {
+                        Text("DATA_GOV_API_KEY required", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Add your data.gov.in API key under the key name DATA_GOV_API_KEY in the AI Studio Secrets panel, then rebuild and tap refresh to load live KCC advisory logs and AGMARKNET prices.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+            KccUiState.Idle -> {
+                item(key = "kcc_idle") {
+                    Button(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) {
+                        Text(strings.pick("Load Live KCC Logs", "లైవ్ KCC లాగ్స్ లోడ్ చేయండి"))
+                    }
+                }
+            }
+            KccUiState.Loading -> {
+                item(key = "kcc_loading") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Fetching data.gov.in KCC feed…", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            is KccUiState.Error -> {
+                item(key = "kcc_error") {
+                    AgriCard(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)) {
+                        Text(kccState.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Button(onClick = onRefresh) { Text("Retry") }
+                    }
+                }
+            }
+            is KccUiState.Success -> {
+                val filtered = kccState.records.filter { rec ->
+                    val q = query.trim()
+                    q.isEmpty() || rec.crop.contains(q, true) ||
+                        rec.district.contains(q, true) ||
+                        rec.queryText.contains(q, true) ||
+                        rec.answer.contains(q, true)
+                }
+                item(key = "kcc_search") {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("Filter by district, crop, or keyword…") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (filtered.isEmpty()) {
+                    item(key = "kcc_empty") {
+                        Text(
+                            "No matching KCC logs found for \"${query.ifBlank { kccState.stateName }}\".",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    items(filtered, key = { it.id }) { rec ->
+                        KccRecordCard(rec, onSpeak)
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun StatRow(l1: String, v1: String, l2: String, v2: String) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(l1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(v1, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(l2, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(v2, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-private fun CorrBar(label: String, r: Double) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        Surface(
-            color = if (r >= 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
-            shape = RoundedCornerShape(50.dp)
+private fun KccRecordCard(rec: KccQueryRecord, onSpeak: (String) -> Unit) {
+    AgriCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "r = ${"%+.2f".format(r)}",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (r >= 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                StatusPill(
+                    text = rec.crop,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Text(
+                    "${rec.district}${if (rec.queryType.isNotBlank()) " • ${rec.queryType}" else ""}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (rec.answer.isNotBlank()) {
+                IconButton(onClick = { onSpeak("${rec.queryText}. ${rec.answer}") }) {
+                    Icon(Icons.Rounded.VolumeUp, contentDescription = "Read answer aloud", modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        if (rec.queryText.isNotBlank()) {
+            Text(rec.queryText, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        }
+        if (rec.answer.isNotBlank()) {
+            Text(rec.answer, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (rec.createdOn.isNotBlank()) {
+            Text(rec.createdOn, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
         }
     }
 }

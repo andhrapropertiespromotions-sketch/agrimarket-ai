@@ -16,7 +16,9 @@ data class DescriptiveStats(
     val q3: Double,
     val iqr: Double,
     val coeffOfVariationPct: Double,
-    val skewness: Double
+    val skewness: Double,
+    val mode: Double = 0.0,
+    val kurtosis: Double = 0.0
 )
 
 data class RegressionResult(
@@ -67,7 +69,28 @@ data class ForecastBundle(
     val benchmarks: List<ModelBenchmark>,
     val trendDirection: String,
     val expectedChangePct: Double,
-    val methodologyNote: String
+    val methodologyNote: String,
+    val modelName: String = "Holt Damped Trend",
+    val modelVersion: String = "1.1-ondevice",
+    val trainedAtDate: String = "",
+    val historyStartDate: String = "",
+    val historyEndDate: String = "",
+    val horizonValidated: Boolean = true
+)
+
+data class SeasonalDecomposition(
+    val trend: List<Double>,
+    val seasonal: List<Double>,
+    val residual: List<Double>,
+    val period: Int
+)
+
+data class IsolationAnomaly(
+    val date: String,
+    val price: Double,
+    val arrivalsTonnes: Double,
+    val anomalyScore: Double,
+    val reason: String
 )
 
 data class ProfitBreakdown(
@@ -121,6 +144,15 @@ object AnalyticsEngine {
         val skew = if (n >= 3 && std > 0.0) {
             sorted.sumOf { ((it - mean) / std).pow(3) } * n / ((n - 1) * (n - 2))
         } else 0.0
+        val kurtosis = if (n >= 4 && std > 0.0) {
+            val m4 = sorted.sumOf { ((it - mean) / std).pow(4) } / n
+            m4 - 3.0 // excess kurtosis (0 for normal)
+        } else 0.0
+        val mode = sorted
+            .groupingBy { (it * 10.0).toLong() / 10.0 }
+            .eachCount()
+            .maxByOrNull { it.value }
+            ?.key ?: median
         return DescriptiveStats(
             count = n,
             mean = mean,
@@ -133,7 +165,9 @@ object AnalyticsEngine {
             q3 = q3,
             iqr = iqr,
             coeffOfVariationPct = cv,
-            skewness = skew
+            skewness = skew,
+            mode = mode,
+            kurtosis = kurtosis
         )
     }
 
@@ -184,6 +218,133 @@ object AnalyticsEngine {
         return RegressionResult(slope, intercept, r * r, r)
     }
 
+    fun spearmanCorrelation(xs: List<Double>, ys: List<Double>): Double {
+        val n = minOf(xs.size, ys.size)
+        if (n < 3) return 0.0
+        fun averageRanks(vals: List<Double>): List<Double> {
+            val indexed = vals.mapIndexed { idx, v -> idx to v }.sortedBy { it.second }
+            val ranks = DoubleArray(vals.size)
+            var i = 0
+            while (i < indexed.size) {
+                var j = i
+                while (j + 1 < indexed.size && indexed[j + 1].second == indexed[i].second) j++
+                val avgRank = (i + j) / 2.0 + 1.0
+                for (k in i..j) ranks[indexed[k].first] = avgRank
+                i = j + 1
+            }
+            return ranks.toList()
+        }
+        return pearsonCorrelation(averageRanks(xs.take(n)), averageRanks(ys.take(n)))
+    }
+
+    fun safeMape(actual: List<Double>, predicted: List<Double>): Double {
+        val n = minOf(actual.size, predicted.size)
+        var sum = 0.0
+        var count = 0
+        for (i in 0 until n) {
+            val a = actual[i]
+            if (abs(a) < 1e-6) continue
+            sum += abs((a - predicted[i]) / a)
+            count++
+        }
+        return if (count == 0) 0.0 else (sum / count) * 100.0
+    }
+
+    fun acf(values: List<Double>, maxLag: Int = 14): List<Double> {
+        if (values.size < 4) return emptyList()
+        val mean = values.average()
+        val denom = values.sumOf { (it - mean) * (it - mean) }
+        if (denom <= 1e-9) return List(maxLag.coerceAtLeast(0)) { 0.0 }
+        val limit = maxLag.coerceIn(1, values.size - 2)
+        return (1..limit).map { lag ->
+            var num = 0.0
+            for (t in lag until values.size) {
+                num += (values[t] - mean) * (values[t - lag] - mean)
+            }
+            (num / denom).coerceIn(-1.0, 1.0)
+        }
+    }
+
+    /** Durbin-Levinson partial autocorrelation function (PACF) up to maxLag. */
+    fun pacf(values: List<Double>, maxLag: Int = 10): List<Double> {
+        val r = acf(values, maxLag)
+        if (r.isEmpty()) return emptyList()
+        val kMax = r.size
+        val phi = Array(kMax + 1) { DoubleArray(kMax + 1) }
+        val out = MutableList(kMax) { 0.0 }
+        phi[1][1] = r[0]
+        out[0] = r[0].coerceIn(-1.0, 1.0)
+        for (k in 2..kMax) {
+            var num = r[k - 1]
+            var den = 1.0
+            for (j in 1 until k) {
+                num -= phi[k - 1][j] * r[k - 1 - j]
+                den -= phi[k - 1][j] * r[j - 1]
+            }
+            val pk = if (abs(den) > 1e-9) (num / den).coerceIn(-1.0, 1.0) else 0.0
+            phi[k][k] = pk
+            for (j in 1 until k) {
+                phi[k][j] = phi[k - 1][j] - pk * phi[k - 1][k - j]
+            }
+            out[k - 1] = pk
+        }
+        return out
+    }
+
+    /** Additive seasonal decomposition using centered moving average trend. */
+    fun seasonalDecompose(values: List<Double>, period: Int = 7): SeasonalDecomposition {
+        val p = period.coerceAtLeast(2)
+        val n = values.size
+        if (n < p * 2) return SeasonalDecomposition(values, List(n) { 0.0 }, List(n) { 0.0 }, p)
+        val half = p / 2
+        val trend = MutableList(n) { i ->
+            val lo = (i - half).coerceAtLeast(0)
+            val hi = (i + half).coerceAtMost(n - 1)
+            values.subList(lo, hi + 1).average()
+        }
+        val detrended = DoubleArray(n) { i -> values[i] - trend[i] }
+        val seasonMeans = DoubleArray(p)
+        for (s in 0 until p) {
+            var sum = 0.0
+            var cnt = 0
+            var idx = s
+            while (idx < n) {
+                sum += detrended[idx]
+                cnt++
+                idx += p
+            }
+            seasonMeans[s] = if (cnt > 0) sum / cnt else 0.0
+        }
+        val grandMean = seasonMeans.average()
+        for (s in 0 until p) seasonMeans[s] -= grandMean
+        val seasonal = List(n) { i -> seasonMeans[i % p] }
+        val residual = List(n) { i -> values[i] - trend[i] - seasonal[i] }
+        return SeasonalDecomposition(trend, seasonal, residual, p)
+    }
+
+    /** Robust MAD-based Modified Z-Score anomaly detector (threshold 3.5 per Iglewicz & Hoaglin). */
+    fun robustZScoreAnomalies(series: List<PriceSeriesPoint>, threshold: Double = 3.5): List<AnomalyPoint> {
+        if (series.size < 8) return emptyList()
+        val prices = series.map { it.modalPrice }
+        val sorted = prices.sorted()
+        val median = percentile(sorted, 50.0)
+        val absDevs = prices.map { abs(it - median) }.sorted()
+        val mad = percentile(absDevs, 50.0)
+        if (mad <= 1e-6) return emptyList()
+        return series.mapNotNull { pt ->
+            val modZ = 0.6745 * (pt.modalPrice - median) / mad
+            if (abs(modZ) >= threshold) {
+                AnomalyPoint(
+                    date = pt.date,
+                    price = pt.modalPrice,
+                    zScore = modZ,
+                    severity = if (abs(modZ) >= 4.5) "PRICE_SHOCK" else "UNUSUAL",
+                    reason = "Robust MAD modified Z-score ${"%.2f".format(modZ)} vs median ₹${"%.0f".format(median)}"
+                )
+            } else null
+        }.reversed()
+    }
+
     fun detectAnomalies(series: List<PriceSeriesPoint>): List<AnomalyPoint> {
         if (series.size < 8) return emptyList()
         val prices = series.map { it.modalPrice }
@@ -229,13 +390,27 @@ object AnalyticsEngine {
         }
         val recent = series.takeLast(7)
         val baseline = series.dropLast(7)
-        val recentArr = recent.map { it.arrivalsTonnes }.average()
-        val baseArr = baseline.map { it.arrivalsTonnes }.average().coerceAtLeast(1.0)
-        val supplyIndex = recentArr / baseArr
-
+        val recentWithArr = recent.filter { it.arrivalsAvailable && it.arrivalsTonnes > 0.0 }
+        val baseWithArr = baseline.filter { it.arrivalsAvailable && it.arrivalsTonnes > 0.0 }
         val recentPrice = recent.map { it.modalPrice }.average()
         val priorPrice = baseline.takeLast(7).map { it.modalPrice }.average().coerceAtLeast(1.0)
         val priceTrendPct = ((recentPrice - priorPrice) / priorPrice) * 100.0
+
+        if (recentWithArr.isEmpty() || baseWithArr.size < 7) {
+            return SupplyDemandSummary(
+                supplyIndex = 0.0,
+                recentArrivalsAvg = 0.0,
+                baselineArrivalsAvg = 0.0,
+                priceTrendPct = priceTrendPct,
+                signalTitle = "Arrival Data Unavailable",
+                signalDetail = "Recent official records omit arrival tonnage; app does not fabricate supply volumes.",
+                quadrant = "UNAVAILABLE"
+            )
+        }
+
+        val recentArr = recentWithArr.map { it.arrivalsTonnes }.average()
+        val baseArr = baseWithArr.map { it.arrivalsTonnes }.average().coerceAtLeast(1.0)
+        val supplyIndex = recentArr / baseArr
 
         val highSupply = supplyIndex > 1.12
         val lowSupply = supplyIndex < 0.88
@@ -389,7 +564,13 @@ object AnalyticsEngine {
             benchmarks = benchmarks,
             trendDirection = direction,
             expectedChangePct = changePct,
-            methodologyNote = "$horizonTag Estimates do not guarantee future prices."
+            methodologyNote = "$horizonTag Estimates do not guarantee future prices.",
+            modelName = "Holt Damped Trend",
+            modelVersion = "1.1-ondevice",
+            trainedAtDate = AgriReferenceData.todayIso(),
+            historyStartDate = series.first().date,
+            historyEndDate = series.last().date,
+            horizonValidated = horizonDays <= 15
         )
     }
 
@@ -494,3 +675,88 @@ object AnalyticsEngine {
         }
     }
 }
+
+/**
+ * Compact pure-Kotlin Isolation Forest (Liu, Ting & Zhou 2008) over [price, dailyReturnPct, rainfall/arrivals]
+ * to flag multivariate market outliers without relying on normality assumptions.
+ */
+object IsolationForestDetector {
+    private sealed class IsoNode {
+        data class Leaf(val size: Int) : IsoNode()
+        data class Split(val feature: Int, val value: Double, val left: IsoNode, val right: IsoNode) : IsoNode()
+    }
+
+    fun detect(
+        series: List<PriceSeriesPoint>,
+        numTrees: Int = 32,
+        sampleSize: Int = 64,
+        scoreThreshold: Double = 0.62,
+        seed: Int = 2026
+    ): List<IsolationAnomaly> {
+        if (series.size < 20) return emptyList()
+        val features = ArrayList<DoubleArray>(series.size - 1)
+        for (i in 1 until series.size) {
+            val prev = series[i - 1].modalPrice.coerceAtLeast(1.0)
+            val ret = ((series[i].modalPrice - prev) / prev) * 100.0
+            val volFeature = if (series[i].arrivalsAvailable) series[i].arrivalsTonnes else series[i].rainfallMm
+            features.add(doubleArrayOf(series[i].modalPrice, ret, volFeature))
+        }
+        val psi = sampleSize.coerceIn(16, features.size)
+        val maxDepth = kotlin.math.ceil(kotlin.math.log2(psi.toDouble())).toInt().coerceAtLeast(1)
+        val rng = kotlin.random.Random(seed)
+        val trees = List(numTrees.coerceIn(8, 64)) {
+            val sub = List(psi) { features[rng.nextInt(features.size)] }
+            buildTree(sub, 0, maxDepth, rng)
+        }
+        val cPsi = avgPathLength(psi.toDouble())
+        val out = mutableListOf<IsolationAnomaly>()
+        for (i in features.indices) {
+            val avgDepth = trees.sumOf { pathLength(features[i], it, 0) } / trees.size
+            val score = 2.0.pow(-avgDepth / cPsi.coerceAtLeast(1e-6))
+            if (score >= scoreThreshold) {
+                val pt = series[i + 1]
+                val ret = features[i][1]
+                out.add(
+                    IsolationAnomaly(
+                        date = pt.date,
+                        price = pt.modalPrice,
+                        arrivalsTonnes = if (pt.arrivalsAvailable) pt.arrivalsTonnes else 0.0,
+                        anomalyScore = score,
+                        reason = "Isolation Forest score ${"%.2f".format(score)} (daily move ${"%+.1f".format(ret)}%)"
+                    )
+                )
+            }
+        }
+        return out.sortedByDescending { it.anomalyScore }
+    }
+
+    private fun buildTree(rows: List<DoubleArray>, depth: Int, maxDepth: Int, rng: kotlin.random.Random): IsoNode {
+        if (depth >= maxDepth || rows.size <= 1) return IsoNode.Leaf(rows.size)
+        val f = rng.nextInt(rows.first().size)
+        var minV = Double.MAX_VALUE
+        var maxV = -Double.MAX_VALUE
+        for (r in rows) {
+            val v = r[f]
+            if (v < minV) minV = v
+            if (v > maxV) maxV = v
+        }
+        if (maxV - minV <= 1e-9) return IsoNode.Leaf(rows.size)
+        val splitVal = minV + rng.nextDouble() * (maxV - minV)
+        val left = rows.filter { it[f] < splitVal }
+        val right = rows.filter { it[f] >= splitVal }
+        if (left.isEmpty() || right.isEmpty()) return IsoNode.Leaf(rows.size)
+        return IsoNode.Split(f, splitVal, buildTree(left, depth + 1, maxDepth, rng), buildTree(right, depth + 1, maxDepth, rng))
+    }
+
+    private fun pathLength(x: DoubleArray, node: IsoNode, depth: Int): Double = when (node) {
+        is IsoNode.Leaf -> depth + avgPathLength(node.size.toDouble())
+        is IsoNode.Split -> if (x[node.feature] < node.value) pathLength(x, node.left, depth + 1) else pathLength(x, node.right, depth + 1)
+    }
+
+    private fun avgPathLength(n: Double): Double = when {
+        n <= 1.0 -> 0.0
+        n == 2.0 -> 1.0
+        else -> 2.0 * (kotlin.math.ln(n - 1.0) + 0.5772156649) - (2.0 * (n - 1.0) / n)
+    }
+}
+

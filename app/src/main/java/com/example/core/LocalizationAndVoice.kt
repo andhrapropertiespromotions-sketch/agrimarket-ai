@@ -17,13 +17,13 @@ class BilingualStrings(val code: String) {
 
     val signInTitle get() = pick("AgriMarket AI", "అగ్రిమార్కెట్ AI")
     val signInSubtitle get() = pick(
-        "Enterprise market intelligence, price forecasting, live weather, crop health AI & direct selling for Andhra Pradesh.",
-        "ఆంధ్రప్రదేశ్ రైతుల కోసం మార్కెట్ విశ్లేషణ, ధర అంచనా, వాతావరణం, పంట ఆరోగ్య AI మరియు నేరుగా విక్రయ వేదిక."
+        "5-year crop analytics, next-year crop predictor, live weather, crop health AI & direct selling for Andhra Pradesh and Telangana.",
+        "ఆంధ్రప్రదేశ్ & తెలంగాణ రైతుల కోసం 5 ఏళ్ల మార్కెట్ విశ్లేషణ, తదుపరి ఏడాది పంట సిఫార్సు, వాతావరణం & ప్రత్యక్ష విక్రయ వేదిక."
     )
     val signInButton get() = pick("Sign in with Google", "Google తో సైన్ ఇన్ చేయండి")
     val provenanceBanner get() = pick(
-        "Reference baseline series shown alongside your live Firestore entries & Open-Meteo weather.",
-        "మీ Firestore ఎంట్రీలు మరియు Open-Meteo లైవ్ వాతావరణంతో రిఫరెన్స్ బేస్‌లైన్ డేటా చూపబడుతోంది."
+        "5-year reference baseline prices (REFERENCE_5Y_SERIES) merged with your Firestore entries & real Open-Meteo historical/live weather.",
+        "5 ఏళ్ల రిఫరెన్స్ ధరలు (REFERENCE_5Y_SERIES), మీ Firestore నమోదులు మరియు Open-Meteo వాస్తవ వాతావరణ డేటా చూపబడుతున్నాయి."
     )
 }
 

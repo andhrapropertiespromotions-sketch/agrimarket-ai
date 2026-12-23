@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Biotech
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Save
@@ -68,10 +69,14 @@ import com.example.R
 import com.example.core.BilingualStrings
 import com.example.data.AgriReferenceData
 import com.example.data.AnalyticsEngine
+import com.example.data.ApDistrict
 import com.example.data.CommodityInfo
 import com.example.data.LeafDiagnosisResult
+import androidx.compose.runtime.LaunchedEffect
+import com.example.data.ScannedSoilValues
 import com.example.data.SoilReport
 import com.example.ui.AiTaskState
+import com.example.ui.WeatherUiState
 import com.example.ui.components.AgriCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
@@ -79,11 +84,17 @@ import com.example.ui.components.StatusPill
 @Composable
 fun HealthScreen(
     selectedCrop: CommodityInfo,
+    selectedDistrict: ApDistrict = AgriReferenceData.districts.first(),
+    latestPrice: Double = selectedCrop.baseModalPrice,
+    weatherState: WeatherUiState = WeatherUiState.Loading,
     soilReports: List<SoilReport>,
     diagnosisState: AiTaskState<LeafDiagnosisResult>,
+    soilScanState: AiTaskState<ScannedSoilValues> = AiTaskState.Idle,
     strings: BilingualStrings,
     onAnalyzeLeaf: (Bitmap) -> Unit,
     onResetDiagnosis: () -> Unit,
+    onScanSoilCard: (Bitmap) -> Unit = {},
+    onResetSoilScan: () -> Unit = {},
     onSaveSoilReport: (String, String, Double, Double, Double, Double, Double, Double, String) -> Unit,
     onDeleteSoilReport: (String) -> Unit,
     onSpeakText: (String) -> Unit
@@ -105,20 +116,27 @@ fun HealthScreen(
                 SegmentedButton(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    shape = SegmentedButtonDefaults.itemShape(0, 2),
+                    shape = SegmentedButtonDefaults.itemShape(0, 3),
                     icon = { Icon(Icons.Rounded.Eco, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                ) { Text(strings.pick("Leaf AI Scan", "ఆకు AI స్కాన్")) }
+                ) { Text(strings.pick("Leaf AI", "ఆకు AI"), maxLines = 1) }
                 SegmentedButton(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    shape = SegmentedButtonDefaults.itemShape(1, 2),
+                    shape = SegmentedButtonDefaults.itemShape(1, 3),
                     icon = { Icon(Icons.Rounded.Biotech, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                ) { Text(strings.pick("Soil Card", "మట్టి కార్డు")) }
+                ) { Text(strings.pick("Soil Card", "మట్టి కార్డు"), maxLines = 1) }
+                SegmentedButton(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    shape = SegmentedButtonDefaults.itemShape(2, 3),
+                    icon = { Icon(Icons.Rounded.Build, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    modifier = Modifier.testTag("health_tab_tools")
+                ) { Text(strings.pick("Tools", "సాధనాలు"), maxLines = 1) }
             }
         }
 
-        if (selectedTab == 0) {
-            LeafScanPane(
+        when (selectedTab) {
+            0 -> LeafScanPane(
                 selectedCrop = selectedCrop,
                 diagnosisState = diagnosisState,
                 latestSoil = soilReports.firstOrNull { it.crop.equals(selectedCrop.name, true) },
@@ -127,13 +145,24 @@ fun HealthScreen(
                 onResetDiagnosis = onResetDiagnosis,
                 onSpeakText = onSpeakText
             )
-        } else {
-            SoilCardPane(
+            1 -> SoilCardPane(
                 selectedCrop = selectedCrop,
                 soilReports = soilReports,
+                soilScanState = soilScanState,
                 strings = strings,
+                onScanSoilCard = onScanSoilCard,
+                onResetSoilScan = onResetSoilScan,
                 onSaveSoilReport = onSaveSoilReport,
                 onDeleteSoilReport = onDeleteSoilReport
+            )
+            else -> SmartToolsPane(
+                selectedCrop = selectedCrop,
+                selectedDistrict = selectedDistrict,
+                latestSoil = soilReports.firstOrNull { it.crop.equals(selectedCrop.name, true) },
+                latestPrice = latestPrice,
+                weatherState = weatherState,
+                strings = strings,
+                onSpeakText = onSpeakText
             )
         }
     }
@@ -330,10 +359,14 @@ private fun LeafScanPane(
 private fun SoilCardPane(
     selectedCrop: CommodityInfo,
     soilReports: List<SoilReport>,
+    soilScanState: AiTaskState<ScannedSoilValues>,
     strings: BilingualStrings,
+    onScanSoilCard: (Bitmap) -> Unit,
+    onResetSoilScan: () -> Unit,
     onSaveSoilReport: (String, String, Double, Double, Double, Double, Double, Double, String) -> Unit,
     onDeleteSoilReport: (String) -> Unit
 ) {
+    val context = LocalContext.current
     var testDate by remember { mutableStateOf(AgriReferenceData.todayIso()) }
     var nStr by remember { mutableStateOf("210") }
     var pStr by remember { mutableStateOf("18") }
@@ -342,6 +375,36 @@ private fun SoilCardPane(
     var ecStr by remember { mutableStateOf("0.9") }
     var moistStr by remember { mutableStateOf("55") }
     var notes by remember { mutableStateOf("") }
+
+    val soilCardPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val bmp = try {
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            } catch (_: Exception) {
+                null
+            }
+            if (bmp != null) {
+                onResetSoilScan()
+                onScanSoilCard(bmp)
+            }
+        }
+    }
+
+    LaunchedEffect(soilScanState) {
+        if (soilScanState is AiTaskState.Success) {
+            val v = soilScanState.data
+            if (v.testDate.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) testDate = v.testDate
+            if (v.nitrogen >= 0.0) nStr = "%.1f".format(v.nitrogen)
+            if (v.phosphorus >= 0.0) pStr = "%.1f".format(v.phosphorus)
+            if (v.potassium >= 0.0) kStr = "%.1f".format(v.potassium)
+            if (v.ph in 0.0..14.0) phStr = "%.1f".format(v.ph)
+            if (v.ec >= 0.0) ecStr = "%.2f".format(v.ec)
+            if (v.moisturePct in 0.0..100.0) moistStr = "%.0f".format(v.moisturePct)
+            if (v.notes.isNotBlank()) notes = v.notes.take(180)
+        }
+    }
 
     val evaluation = remember(selectedCrop, testDate, nStr, pStr, kStr, phStr, ecStr, moistStr) {
         AnalyticsEngine.evaluateSoilReport(
@@ -364,6 +427,44 @@ private fun SoilCardPane(
         item {
             AgriCard {
                 Text(strings.pick("Enter Soil Health Card (${selectedCrop.name})", "మట్టి ఆరోగ్య కార్డు వివరాలు (${selectedCrop.teluguName})"), style = MaterialTheme.typography.titleMedium)
+                OutlinedButton(
+                    onClick = {
+                        soilCardPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    enabled = soilScanState !is AiTaskState.Loading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("scan_soil_card_button")
+                ) {
+                    if (soilScanState is AiTaskState.Loading) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Reading Soil Card with Gemini…")
+                    } else {
+                        Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.pick("Scan Soil Card Photo (AI OCR)", "మట్టి కార్డు ఫోటో స్కాన్ (AI)"))
+                    }
+                }
+                when (soilScanState) {
+                    is AiTaskState.Success -> {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                "Extracted (conf ${"%.0f".format(soilScanState.data.confidence * 100)}%). Review and verify every number below before saving.",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                    }
+                    is AiTaskState.Error -> {
+                        Text(soilScanState.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    else -> Unit
+                }
                 OutlinedTextField(value = testDate, onValueChange = { testDate = it }, label = { Text("Test Date (yyyy-MM-dd)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = nStr, onValueChange = { nStr = it }, label = { Text("N kg/ha") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)

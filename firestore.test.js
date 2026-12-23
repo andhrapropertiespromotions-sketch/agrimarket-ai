@@ -47,6 +47,9 @@ test("Unauthenticated users cannot read or write any AgriMarket collections", as
   await assertFails(unauth.collection(`users/${ALICE_UID}/soilReports`).get());
   await assertFails(unauth.collection(`users/${ALICE_UID}/insuranceDrafts`).get());
   await assertFails(unauth.collection(`users/${ALICE_UID}/alerts`).get());
+  await assertFails(unauth.collection(`users/${ALICE_UID}/cropCycles`).get());
+  await assertFails(unauth.collection(`users/${ALICE_UID}/farmExpenses`).get());
+  await assertFails(unauth.collection(`users/${ALICE_UID}/buyerRequirements`).get());
 });
 
 test("Owner can list empty user-scoped subcollections", async () => {
@@ -56,6 +59,9 @@ test("Owner can list empty user-scoped subcollections", async () => {
   await assertSucceeds(alice.collection(`users/${ALICE_UID}/soilReports`).get());
   await assertSucceeds(alice.collection(`users/${ALICE_UID}/insuranceDrafts`).get());
   await assertSucceeds(alice.collection(`users/${ALICE_UID}/alerts`).get());
+  await assertSucceeds(alice.collection(`users/${ALICE_UID}/cropCycles`).get());
+  await assertSucceeds(alice.collection(`users/${ALICE_UID}/farmExpenses`).get());
+  await assertSucceeds(alice.collection(`users/${ALICE_UID}/buyerRequirements`).get());
 });
 
 test("Market observations: valid create/update succeed; cross-user, ghost keys, future timestamp, and bad bounds fail", async () => {
@@ -224,3 +230,78 @@ test("Soil reports, insurance drafts, and price alerts enforce strict validation
     })
   );
 });
+
+test("Crop cycles enforce active create status, owner isolation, and valid season", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = new Date(Date.now() - 5000);
+  const validCycle = {
+    crop: "Paddy",
+    district: "East Godavari",
+    season: "KHARIF",
+    sowingDate: "2026-07-10",
+    areaHectares: 3.0,
+    expectedYieldQuintals: 150,
+    status: "active",
+    notes: "Canal-irrigated block",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  await assertSucceeds(alice.collection(`users/${ALICE_UID}/cropCycles`).doc("cycle_1").set(validCycle));
+  await assertFails(bob.collection(`users/${ALICE_UID}/cropCycles`).doc("cycle_1").get());
+  await assertFails(alice.collection(`users/${ALICE_UID}/cropCycles`).doc("cycle_bad").set({ ...validCycle, status: "harvested" }));
+  await assertFails(alice.collection(`users/${ALICE_UID}/cropCycles`).doc("cycle_bad2").set({ ...validCycle, season: "WINTER" }));
+  await assertSucceeds(
+    alice.collection(`users/${ALICE_UID}/cropCycles`).doc("cycle_1").update({
+      status: "harvested",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+
+test("Farm expenses enforce valid category, positive amount, and owner isolation", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = new Date(Date.now() - 5000);
+  const validExpense = {
+    crop: "Dry Chilli",
+    category: "FERTILIZER",
+    amount: 8500,
+    expenseDate: "2026-10-05",
+    notes: "Basal NPK dose",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  await assertSucceeds(alice.collection(`users/${ALICE_UID}/farmExpenses`).doc("exp_1").set(validExpense));
+  await assertFails(bob.collection(`users/${ALICE_UID}/farmExpenses`).doc("exp_1").get());
+  await assertFails(alice.collection(`users/${ALICE_UID}/farmExpenses`).doc("exp_bad").set({ ...validExpense, amount: -500 }));
+  await assertFails(alice.collection(`users/${ALICE_UID}/farmExpenses`).doc("exp_bad2").set({ ...validExpense, category: "CRYPTO" }));
+});
+
+test("Buyer requirements enforce verification status enum and owner isolation", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = new Date(Date.now() - 5000);
+  const validReq = {
+    companyName: "Godavari Agro Foods",
+    crop: "Tomato",
+    district: "Guntur",
+    requiredQtyQuintals: 200,
+    offeredPricePerQuintal: 2450,
+    contactRef: "procurement@example.org",
+    verificationStatus: "PENDING_ADMIN",
+    notes: "Crate delivery preferred",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  await assertSucceeds(alice.collection(`users/${ALICE_UID}/buyerRequirements`).doc("req_1").set(validReq));
+  await assertFails(bob.collection(`users/${ALICE_UID}/buyerRequirements`).doc("req_1").get());
+  await assertFails(alice.collection(`users/${ALICE_UID}/buyerRequirements`).doc("req_bad").set({ ...validReq, verificationStatus: "ADMIN_ROOT" }));
+  await assertSucceeds(
+    alice.collection(`users/${ALICE_UID}/buyerRequirements`).doc("req_1").update({
+      offeredPricePerQuintal: 2550,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+

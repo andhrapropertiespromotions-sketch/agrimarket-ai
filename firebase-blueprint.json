@@ -88,6 +88,57 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
       },
       "required": ["crop", "district", "condition", "thresholdPrice", "active", "createdAt", "updatedAt"]
+    },
+    "CropCycle": {
+      "title": "CropCycle",
+      "description": "User-scoped sowing-to-harvest crop cycle record.",
+      "type": "object",
+      "properties": {
+        "crop": { "type": "string" },
+        "district": { "type": "string" },
+        "season": { "type": "string", "enum": ["KHARIF", "RABI", "HORTICULTURAL"] },
+        "sowingDate": { "type": "string", "description": "ISO date yyyy-MM-dd." },
+        "areaHectares": { "type": "number" },
+        "expectedYieldQuintals": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "harvested", "closed"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["crop", "district", "season", "sowingDate", "areaHectares", "expectedYieldQuintals", "status", "createdAt", "updatedAt"]
+    },
+    "FarmExpense": {
+      "title": "FarmExpense",
+      "description": "User-scoped farm cultivation expense ledger entry.",
+      "type": "object",
+      "properties": {
+        "crop": { "type": "string" },
+        "category": { "type": "string", "enum": ["SEEDS", "FERTILIZER", "PESTICIDE", "LABOR", "IRRIGATION", "MACHINERY", "OTHER"] },
+        "amount": { "type": "number" },
+        "expenseDate": { "type": "string", "description": "ISO date yyyy-MM-dd." },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["crop", "category", "amount", "expenseDate", "createdAt", "updatedAt"]
+    },
+    "BuyerRequirement": {
+      "title": "BuyerRequirement",
+      "description": "User-scoped direct buyer requirement inquiry.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string" },
+        "crop": { "type": "string" },
+        "district": { "type": "string" },
+        "requiredQtyQuintals": { "type": "number" },
+        "offeredPricePerQuintal": { "type": "number" },
+        "contactRef": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["PENDING_ADMIN", "VERIFIED_BY_USER_DOC"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "crop", "district", "requiredQtyQuintals", "offeredPricePerQuintal", "contactRef", "verificationStatus", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -110,6 +161,18 @@
     "/users/{userId}/alerts/{alertId}": {
       "schema": { "$ref": "#/entities/PriceAlert" },
       "description": "Per-user commodity price threshold alerts."
+    },
+    "/users/{userId}/cropCycles/{cycleId}": {
+      "schema": { "$ref": "#/entities/CropCycle" },
+      "description": "Per-user sowing-to-harvest crop cycles."
+    },
+    "/users/{userId}/farmExpenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/FarmExpense" },
+      "description": "Per-user cultivation expense ledger."
+    },
+    "/users/{userId}/buyerRequirements/{reqId}": {
+      "schema": { "$ref": "#/entities/BuyerRequirement" },
+      "description": "Per-user buyer procurement requirements."
     }
   }
 }

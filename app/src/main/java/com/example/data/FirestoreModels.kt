@@ -84,3 +84,48 @@ data class PriceAlert(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+@Keep
+@IgnoreExtraProperties
+data class CropCycle(
+    @DocumentId val id: String = "",
+    val crop: String = "",
+    val district: String = "",
+    val season: String = "KHARIF",
+    val sowingDate: String = "",
+    val areaHectares: Double = 0.0,
+    val expectedYieldQuintals: Double = 0.0,
+    val status: String = "active",
+    val notes: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FarmExpense(
+    @DocumentId val id: String = "",
+    val crop: String = "",
+    val category: String = "SEEDS",
+    val amount: Double = 0.0,
+    val expenseDate: String = "",
+    val notes: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class BuyerRequirement(
+    @DocumentId val id: String = "",
+    val companyName: String = "",
+    val crop: String = "",
+    val district: String = "",
+    val requiredQtyQuintals: Double = 0.0,
+    val offeredPricePerQuintal: Double = 0.0,
+    val contactRef: String = "",
+    val verificationStatus: String = "PENDING_ADMIN",
+    val notes: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)

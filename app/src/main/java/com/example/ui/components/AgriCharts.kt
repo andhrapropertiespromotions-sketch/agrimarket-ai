@@ -26,9 +26,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.example.data.ForecastPoint
 import com.example.data.PriceSeriesPoint
 import com.example.data.RegressionResult
+import com.example.data.YearlyStats
 import kotlin.math.max
 import kotlin.math.min
 
@@ -300,14 +303,166 @@ fun RegressionScatterChart(
                 drawLine(gridColor, Offset(0f, g * h / 3f), Offset(w, g * h / 3f), strokeWidth = 1f)
             }
             val n = minOf(xs.size, ys.size)
-            for (i in 0 until n) {
+            val stride = if (n > 180) (n / 150).coerceAtLeast(1) else 1
+            var i = 0
+            while (i < n) {
                 val px = ((xs[i] - minX) / spanX).toFloat() * (w - 20f) + 10f
                 val py = h - (((ys[i] - minY) / spanY).toFloat() * (h - 20f) + 10f)
-                drawCircle(dotColor.copy(alpha = 0.72f), radius = 6f, center = Offset(px, py))
+                drawCircle(dotColor.copy(alpha = 0.65f), radius = 5.5f, center = Offset(px, py))
+                i += stride
             }
             val y1 = h - (((regression.intercept + regression.slope * minX - minY) / spanY).toFloat() * (h - 20f) + 10f)
             val y2 = h - (((regression.intercept + regression.slope * maxX - minY) / spanY).toFloat() * (h - 20f) + 10f)
             drawLine(trendColor, Offset(10f, y1), Offset(w - 10f, y2), strokeWidth = 4.5f, cap = StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+fun MultiYearSeasonalityChart(
+    years: List<YearlyStats>,
+    nextYearOutlook: List<Double>,
+    modifier: Modifier = Modifier
+) {
+    val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+    val basePrimary = MaterialTheme.colorScheme.primary
+    val nextColor = MaterialTheme.colorScheme.secondary
+    val yearPalette = listOf(
+        Color(0xFF7FA895),
+        Color(0xFF5D9484),
+        Color(0xFF3E7E6C),
+        Color(0xFF286552),
+        basePrimary,
+        Color(0xFF1B4332)
+    )
+
+    val allValues = buildList {
+        years.forEach { ys -> addAll(ys.monthlyAvgs.values) }
+        nextYearOutlook.filter { it > 0.0 }.forEach { add(it) }
+    }
+    if (allValues.size < 2) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(200.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Not enough multi-year data yet", style = MaterialTheme.typography.bodySmall)
+        }
+        return
+    }
+
+    val minVal = allValues.min() * 0.94
+    val maxVal = allValues.max() * 1.06
+    val span = (maxVal - minVal).coerceAtLeast(1.0)
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "₹${"%.0f".format(maxVal)}/q",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "Monthly Avg (Jan–Dec)",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(200.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            val stepX = w / 11f
+            fun yFor(v: Double): Float = h - (((v - minVal) / span).toFloat() * (h - 20f) + 10f)
+
+            for (g in 0..3) {
+                val gy = g * (h / 3f)
+                drawLine(gridColor, Offset(0f, gy), Offset(w, gy), strokeWidth = 1f)
+            }
+
+            // Historical years curves
+            years.forEachIndexed { yIdx, ys ->
+                val color = yearPalette.getOrElse(yIdx % yearPalette.size) { basePrimary }
+                val alpha = 0.35f + (yIdx + 1f) / (years.size.coerceAtLeast(1)) * 0.65f
+                val strokeWidth = if (yIdx == years.lastIndex) 5f else 3f
+                val path = Path()
+                var started = false
+                for (m in 1..12) {
+                    val v = ys.monthlyAvgs[m] ?: continue
+                    val x = (m - 1) * stepX
+                    val y = yFor(v)
+                    if (!started) {
+                        path.moveTo(x, y)
+                        started = true
+                    } else {
+                        path.lineTo(x, y)
+                    }
+                }
+                if (started) {
+                    drawPath(
+                        path = path,
+                        color = color.copy(alpha = alpha),
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                }
+            }
+
+            // Projected next-year dashed curve
+            if (nextYearOutlook.size == 12) {
+                val nextPath = Path()
+                nextYearOutlook.forEachIndexed { idx, v ->
+                    val x = idx * stepX
+                    val y = yFor(v)
+                    if (idx == 0) nextPath.moveTo(x, y) else nextPath.lineTo(x, y)
+                }
+                drawPath(
+                    path = nextPath,
+                    color = nextColor,
+                    style = Stroke(
+                        width = 6f,
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))
+                    )
+                )
+            }
+        }
+
+        // X-axis months
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf("Jan", "Mar", "May", "Jul", "Sep", "Nov", "Dec").forEach { m ->
+                Text(m, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        // Legend row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "₹${"%.0f".format(minVal)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            years.forEachIndexed { yIdx, ys ->
+                val color = yearPalette.getOrElse(yIdx % yearPalette.size) { basePrimary }
+                val alpha = 0.45f + (yIdx + 1f) / (years.size.coerceAtLeast(1)) * 0.55f
+                LegendDot(color.copy(alpha = alpha), ys.year.toString())
+            }
+            LegendDot(nextColor, "Next Yr (Est)")
         }
     }
 }

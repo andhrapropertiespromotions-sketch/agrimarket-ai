@@ -105,6 +105,42 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
+    function isValidCropCycle(data) {
+      return data.crop is string && data.crop.size() >= 2 && data.crop.size() <= 60 &&
+        data.district is string && data.district.size() >= 2 && data.district.size() <= 60 &&
+        data.season in ['KHARIF', 'RABI', 'HORTICULTURAL'] &&
+        isValidIsoDate(data.sowingDate) &&
+        data.areaHectares is number && data.areaHectares > 0 && data.areaHectares <= 5000 &&
+        data.expectedYieldQuintals is number && data.expectedYieldQuintals > 0 && data.expectedYieldQuintals <= 100000 &&
+        data.status in ['active', 'harvested', 'closed'] &&
+        isOptionalString(data, 'notes', 400) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFarmExpense(data) {
+      return data.crop is string && data.crop.size() >= 2 && data.crop.size() <= 60 &&
+        data.category in ['SEEDS', 'FERTILIZER', 'PESTICIDE', 'LABOR', 'IRRIGATION', 'MACHINERY', 'OTHER'] &&
+        data.amount is number && data.amount > 0 && data.amount <= 50000000 &&
+        isValidIsoDate(data.expenseDate) &&
+        isOptionalString(data, 'notes', 300) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBuyerRequirement(data) {
+      return data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 100 &&
+        data.crop is string && data.crop.size() >= 2 && data.crop.size() <= 60 &&
+        data.district is string && data.district.size() >= 2 && data.district.size() <= 60 &&
+        data.requiredQtyQuintals is number && data.requiredQtyQuintals > 0 && data.requiredQtyQuintals <= 100000 &&
+        data.offeredPricePerQuintal is number && data.offeredPricePerQuintal > 0 && data.offeredPricePerQuintal <= 500000 &&
+        data.contactRef is string && data.contactRef.size() >= 3 && data.contactRef.size() <= 120 &&
+        data.verificationStatus in ['PENDING_ADMIN', 'VERIFIED_BY_USER_DOC'] &&
+        isOptionalString(data, 'notes', 400) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
     // 1. User-scoped mandi observations
     match /users/{userId}/marketObservations/{observationId} {
       allow list: if isOwner(userId);
@@ -193,6 +229,58 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly(['condition', 'thresholdPrice', 'active', 'notes', 'updatedAt']);
       allow delete: if isOwner(userId) && isValidId(alertId);
+    }
+
+    // 6. User-scoped crop cycles (sowing-to-harvest calendar)
+    match /users/{userId}/cropCycles/{cycleId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(cycleId);
+      allow create: if isOwner(userId) &&
+        isValidId(cycleId) &&
+        incoming().keys().hasAll(['crop', 'district', 'season', 'sowingDate', 'areaHectares', 'expectedYieldQuintals', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['crop', 'district', 'season', 'sowingDate', 'areaHectares', 'expectedYieldQuintals', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+        incoming().status == 'active' &&
+        isValidCropCycle(incoming());
+      allow update: if isOwner(userId) &&
+        isValidId(cycleId) &&
+        isValidCropCycle(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'expectedYieldQuintals', 'notes', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(cycleId);
+    }
+
+    // 7. User-scoped farm expenses
+    match /users/{userId}/farmExpenses/{expenseId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(expenseId);
+      allow create: if isOwner(userId) &&
+        isValidId(expenseId) &&
+        incoming().keys().hasAll(['crop', 'category', 'amount', 'expenseDate', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['crop', 'category', 'amount', 'expenseDate', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidFarmExpense(incoming());
+      allow update: if isOwner(userId) &&
+        isValidId(expenseId) &&
+        isValidFarmExpense(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['category', 'amount', 'expenseDate', 'notes', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(expenseId);
+    }
+
+    // 8. User-scoped buyer requirements board
+    match /users/{userId}/buyerRequirements/{reqId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(reqId);
+      allow create: if isOwner(userId) &&
+        isValidId(reqId) &&
+        incoming().keys().hasAll(['companyName', 'crop', 'district', 'requiredQtyQuintals', 'offeredPricePerQuintal', 'contactRef', 'verificationStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['companyName', 'crop', 'district', 'requiredQtyQuintals', 'offeredPricePerQuintal', 'contactRef', 'verificationStatus', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidBuyerRequirement(incoming());
+      allow update: if isOwner(userId) &&
+        isValidId(reqId) &&
+        isValidBuyerRequirement(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['requiredQtyQuintals', 'offeredPricePerQuintal', 'contactRef', 'verificationStatus', 'notes', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(reqId);
     }
   }
 }

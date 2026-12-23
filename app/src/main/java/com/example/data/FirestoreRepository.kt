@@ -71,6 +71,15 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
     fun observeAlerts(): Flow<List<PriceAlert>> =
         observeSubcollection("alerts")
 
+    fun observeCropCycles(): Flow<List<CropCycle>> =
+        observeSubcollection("cropCycles")
+
+    fun observeFarmExpenses(): Flow<List<FarmExpense>> =
+        observeSubcollection("farmExpenses")
+
+    fun observeBuyerRequirements(): Flow<List<BuyerRequirement>> =
+        observeSubcollection("buyerRequirements")
+
     suspend fun addMarketObservation(obs: MarketObservation): Result<Unit> {
         var path = "users/${auth.currentUser?.uid ?: "unauth"}/marketObservations"
         return try {
@@ -255,6 +264,112 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addCropCycle(cycle: CropCycle): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauth"}/cropCycles"
+        return try {
+            val uid = requireUserId()
+            require(cycle.areaHectares > 0.0) { "Area must be positive" }
+            require(cycle.expectedYieldQuintals > 0.0) { "Expected yield must be positive" }
+            val docRef = db.collection("users").document(uid).collection("cropCycles").document()
+            path = docRef.path
+            val payload = buildMap<String, Any> {
+                put("crop", cycle.crop.trim())
+                put("district", cycle.district.trim())
+                put("season", cycle.season)
+                put("sowingDate", cycle.sowingDate.trim())
+                put("areaHectares", cycle.areaHectares)
+                put("expectedYieldQuintals", cycle.expectedYieldQuintals)
+                put("status", "active")
+                if (cycle.notes.isNotBlank()) put("notes", cycle.notes.trim().take(400))
+                put("createdAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateCropCycleStatus(cycleId: String, newStatus: String): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauth"}/cropCycles/$cycleId"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid).collection("cropCycles").document(cycleId)
+            path = docRef.path
+            docRef.update(
+                mapOf("status" to newStatus, "updatedAt" to FieldValue.serverTimestamp())
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addFarmExpense(expense: FarmExpense): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauth"}/farmExpenses"
+        return try {
+            val uid = requireUserId()
+            require(expense.amount > 0.0) { "Amount must be positive" }
+            val docRef = db.collection("users").document(uid).collection("farmExpenses").document()
+            path = docRef.path
+            val payload = buildMap<String, Any> {
+                put("crop", expense.crop.trim())
+                put("category", expense.category)
+                put("amount", expense.amount)
+                put("expenseDate", expense.expenseDate.trim())
+                if (expense.notes.isNotBlank()) put("notes", expense.notes.trim().take(300))
+                put("createdAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addBuyerRequirement(req: BuyerRequirement): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauth"}/buyerRequirements"
+        return try {
+            val uid = requireUserId()
+            require(req.companyName.trim().length in 2..100) { "Company name must be 2–100 chars" }
+            require(req.requiredQtyQuintals > 0.0) { "Quantity must be positive" }
+            require(req.offeredPricePerQuintal > 0.0) { "Offered price must be positive" }
+            require(req.contactRef.trim().length >= 3) { "Contact / licence reference required" }
+            val docRef = db.collection("users").document(uid).collection("buyerRequirements").document()
+            path = docRef.path
+            val payload = buildMap<String, Any> {
+                put("companyName", req.companyName.trim())
+                put("crop", req.crop.trim())
+                put("district", req.district.trim())
+                put("requiredQtyQuintals", req.requiredQtyQuintals)
+                put("offeredPricePerQuintal", req.offeredPricePerQuintal)
+                put("contactRef", req.contactRef.trim().take(120))
+                put("verificationStatus", req.verificationStatus)
+                if (req.notes.isNotBlank()) put("notes", req.notes.trim().take(400))
+                put("createdAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
         }
     }
