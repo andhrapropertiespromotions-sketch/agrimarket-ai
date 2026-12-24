@@ -16,6 +16,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.get('admin', false) == true;
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -141,6 +145,29 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
+    function isValidUserProfile(data) {
+      return data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+        data.role in ['farmer', 'buyer'] &&
+        data.district is string && data.district.size() >= 2 && data.district.size() <= 60 &&
+        data.verificationStatus in ['unverified', 'verified', 'rejected'] &&
+        data.preferredLanguage in ['en', 'te'] &&
+        isOptionalString(data, 'contactRef', 120) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProduceEnquiry(data) {
+      return data.listingCrop is string && data.listingCrop.size() >= 2 && data.listingCrop.size() <= 60 &&
+        data.district is string && data.district.size() >= 2 && data.district.size() <= 60 &&
+        data.counterpartyName is string && data.counterpartyName.size() >= 2 && data.counterpartyName.size() <= 100 &&
+        data.quantityQuintals is number && data.quantityQuintals > 0 && data.quantityQuintals <= 100000 &&
+        data.offeredPricePerQuintal is number && data.offeredPricePerQuintal > 0 && data.offeredPricePerQuintal <= 500000 &&
+        data.status in ['pending', 'accepted', 'rejected', 'completed'] &&
+        isOptionalString(data, 'notes', 400) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
     // 1. User-scoped mandi observations
     match /users/{userId}/marketObservations/{observationId} {
       allow list: if isOwner(userId);
@@ -158,24 +185,27 @@ service cloud.firestore {
       allow delete: if isOwner(userId) && isValidId(observationId);
     }
 
-    // 2. User-scoped direct selling listings (terminal state locked once 'closed' or 'sold')
+    // 2. User-scoped direct selling listings (terminal state locked once 'closed' or 'sold'; admin may moderate status)
     match /users/{userId}/listings/{listingId} {
-      allow list: if isOwner(userId);
-      allow get: if isOwner(userId) && isValidId(listingId);
+      allow list: if isOwner(userId) || isAdmin();
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(listingId);
       allow create: if isOwner(userId) &&
         isValidId(listingId) &&
         incoming().keys().hasAll(['crop', 'district', 'quantityQuintals', 'expectedPrice', 'grade', 'status', 'createdAt', 'updatedAt']) &&
         incoming().keys().hasOnly(['crop', 'district', 'quantityQuintals', 'expectedPrice', 'grade', 'status', 'notes', 'createdAt', 'updatedAt']) &&
         incoming().status == 'open' &&
         isValidProduceListing(incoming());
-      allow update: if isOwner(userId) &&
-        isValidId(listingId) &&
+      allow update: if isValidId(listingId) &&
         isValidProduceListing(incoming()) &&
         incoming().createdAt == existing().createdAt &&
-        existing().status in ['open', 'reserved'] &&
         (
-          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['quantityQuintals', 'expectedPrice', 'grade', 'notes', 'updatedAt'])
+          (isOwner(userId) &&
+            existing().status in ['open', 'reserved'] &&
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['quantityQuintals', 'expectedPrice', 'grade', 'notes', 'updatedAt'])
+            )) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
         );
       allow delete: if isOwner(userId) && isValidId(listingId);
     }
@@ -266,21 +296,67 @@ service cloud.firestore {
       allow delete: if isOwner(userId) && isValidId(expenseId);
     }
 
-    // 8. User-scoped buyer requirements board
+    // 8. User-scoped buyer requirements board (only admins may change verificationStatus to VERIFIED_BY_USER_DOC)
     match /users/{userId}/buyerRequirements/{reqId} {
-      allow list: if isOwner(userId);
-      allow get: if isOwner(userId) && isValidId(reqId);
+      allow list: if isOwner(userId) || isAdmin();
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(reqId);
       allow create: if isOwner(userId) &&
         isValidId(reqId) &&
         incoming().keys().hasAll(['companyName', 'crop', 'district', 'requiredQtyQuintals', 'offeredPricePerQuintal', 'contactRef', 'verificationStatus', 'createdAt', 'updatedAt']) &&
         incoming().keys().hasOnly(['companyName', 'crop', 'district', 'requiredQtyQuintals', 'offeredPricePerQuintal', 'contactRef', 'verificationStatus', 'notes', 'createdAt', 'updatedAt']) &&
+        incoming().verificationStatus == 'PENDING_ADMIN' &&
         isValidBuyerRequirement(incoming());
-      allow update: if isOwner(userId) &&
-        isValidId(reqId) &&
+      allow update: if isValidId(reqId) &&
         isValidBuyerRequirement(incoming()) &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['requiredQtyQuintals', 'offeredPricePerQuintal', 'contactRef', 'verificationStatus', 'notes', 'updatedAt']);
+        (
+          (isOwner(userId) &&
+            incoming().verificationStatus == existing().verificationStatus &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['requiredQtyQuintals', 'offeredPricePerQuintal', 'contactRef', 'notes', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'updatedAt']))
+        );
       allow delete: if isOwner(userId) && isValidId(reqId);
+    }
+
+    // 9. User-scoped farmer/buyer profile (no self-promotion to admin; verificationStatus admin-only)
+    match /users/{userId}/profile/{profileId} {
+      allow list: if isOwner(userId) || isAdmin();
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(profileId);
+      allow create: if isOwner(userId) &&
+        isValidId(profileId) &&
+        incoming().keys().hasAll(['displayName', 'role', 'district', 'verificationStatus', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['displayName', 'role', 'district', 'contactRef', 'verificationStatus', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        incoming().verificationStatus == 'unverified' &&
+        isValidUserProfile(incoming());
+      allow update: if isValidId(profileId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isOwner(userId) &&
+            incoming().verificationStatus == existing().verificationStatus &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'district', 'contactRef', 'preferredLanguage', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'updatedAt']))
+        );
+      allow delete: if isOwner(userId) && isValidId(profileId);
+    }
+
+    // 10. User-scoped produce enquiries & buyer offers (terminal lock once 'completed')
+    match /users/{userId}/enquiries/{enquiryId} {
+      allow list: if isOwner(userId) || isAdmin();
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(enquiryId);
+      allow create: if isOwner(userId) &&
+        isValidId(enquiryId) &&
+        incoming().keys().hasAll(['listingCrop', 'district', 'counterpartyName', 'quantityQuintals', 'offeredPricePerQuintal', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['listingCrop', 'district', 'counterpartyName', 'quantityQuintals', 'offeredPricePerQuintal', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+        incoming().status == 'pending' &&
+        isValidProduceEnquiry(incoming());
+      allow update: if isOwner(userId) &&
+        isValidId(enquiryId) &&
+        isValidProduceEnquiry(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        existing().status in ['pending', 'accepted', 'rejected'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'offeredPricePerQuintal', 'quantityQuintals', 'notes', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(enquiryId);
     }
   }
 }

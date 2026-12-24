@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- Exclude cached external market imports and security/auth preferences from cloud backup -->
+    <!-- Exclude cached external market & weather imports and security/auth preferences from cloud backup -->
     <exclude domain="file" path="imported_agmarknet.csv" />
+    <exclude domain="file" path="agmarknet_cache_AP.json" />
+    <exclude domain="file" path="agmarknet_cache_TG.json" />
+    <exclude domain="file" path="." />
     <exclude domain="sharedpref" path="." />
 </full-backup-content>

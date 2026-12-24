@@ -9,7 +9,8 @@ const fs = require("node:fs");
 let testEnv;
 const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
 const ALICE_UID = "alice_farmer_01";
-const BOB_UID = "bob_farmer_02";
+const BOB_UID = "bob_buyer_02";
+const ADMIN_UID = "admin_mod_01";
 
 const [emulatorHost, emulatorPortStr] = (
   process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085"
@@ -50,6 +51,8 @@ test("Unauthenticated users cannot read or write any AgriMarket collections", as
   await assertFails(unauth.collection(`users/${ALICE_UID}/cropCycles`).get());
   await assertFails(unauth.collection(`users/${ALICE_UID}/farmExpenses`).get());
   await assertFails(unauth.collection(`users/${ALICE_UID}/buyerRequirements`).get());
+  await assertFails(unauth.collection(`users/${ALICE_UID}/profile`).get());
+  await assertFails(unauth.collection(`users/${ALICE_UID}/enquiries`).get());
 });
 
 test("Owner can list empty user-scoped subcollections", async () => {
@@ -62,6 +65,8 @@ test("Owner can list empty user-scoped subcollections", async () => {
   await assertSucceeds(alice.collection(`users/${ALICE_UID}/cropCycles`).get());
   await assertSucceeds(alice.collection(`users/${ALICE_UID}/farmExpenses`).get());
   await assertSucceeds(alice.collection(`users/${ALICE_UID}/buyerRequirements`).get());
+  await assertSucceeds(alice.collection(`users/${ALICE_UID}/profile`).get());
+  await assertSucceeds(alice.collection(`users/${ALICE_UID}/enquiries`).get());
 });
 
 test("Market observations: valid create/update succeed; cross-user, ghost keys, future timestamp, and bad bounds fail", async () => {
@@ -303,5 +308,89 @@ test("Buyer requirements enforce verification status enum and owner isolation", 
       updatedAt: new Date(Date.now() - 1000),
     })
   );
+  // Owner cannot self-verify buyer requirement
+  await assertFails(
+    alice.collection(`users/${ALICE_UID}/buyerRequirements`).doc("req_1").update({
+      verificationStatus: "VERIFIED_BY_USER_DOC",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
 });
+
+test("UserProfile prevents admin self-promotion and allows admin custom-claim verification only", async () => {
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const admin = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  const ts = new Date(Date.now() - 5000);
+  const validProfile = {
+    displayName: "Sri Krishna Traders",
+    role: "buyer",
+    district: "Guntur",
+    contactRef: "LIC-AP-2026-88",
+    verificationStatus: "unverified",
+    preferredLanguage: "te",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  await assertSucceeds(bob.collection(`users/${BOB_UID}/profile`).doc("main").set(validProfile));
+  // Cannot self-promote role to admin or verificationStatus to verified
+  await assertFails(bob.collection(`users/${BOB_UID}/profile`).doc("bad_admin").set({ ...validProfile, role: "admin" }));
+  await assertFails(bob.collection(`users/${BOB_UID}/profile`).doc("bad_ver").set({ ...validProfile, verificationStatus: "verified" }));
+  await assertFails(bob.collection(`users/${BOB_UID}/profile`).doc("main").update({ verificationStatus: "verified", updatedAt: new Date(Date.now() - 1000) }));
+  // Another farmer cannot read or modify buyer profile
+  await assertFails(alice.collection(`users/${BOB_UID}/profile`).doc("main").get());
+  // Admin custom claim CAN read and verify buyer profile
+  await assertSucceeds(admin.collection(`users/${BOB_UID}/profile`).doc("main").get());
+  await assertSucceeds(
+    admin.collection(`users/${BOB_UID}/profile`).doc("main").update({
+      verificationStatus: "verified",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+
+test("Admin custom claim can moderate listings and buyerRequirements; non-admin cannot", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  const admin = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  const ts = new Date(Date.now() - 5000);
+  await assertSucceeds(
+    alice.collection(`users/${ALICE_UID}/listings`).doc("list_mod").set({
+      crop: "Dry Chilli",
+      district: "Guntur",
+      quantityQuintals: 40,
+      expectedPrice: 17000,
+      grade: "A",
+      status: "open",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(bob.collection(`users/${ALICE_UID}/listings`).doc("list_mod").update({ status: "closed", updatedAt: new Date(Date.now() - 1000) }));
+  await assertSucceeds(admin.collection(`users/${ALICE_UID}/listings`).doc("list_mod").update({ status: "closed", updatedAt: new Date(Date.now() - 1000) }));
+});
+
+test("ProduceEnquiry enforces pending create status, owner isolation, and terminal completed lock", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = new Date(Date.now() - 5000);
+  const validEnq = {
+    listingCrop: "Onion",
+    district: "Kurnool",
+    counterpartyName: "Rayalaseema Cold Chain",
+    quantityQuintals: 50,
+    offeredPricePerQuintal: 2700,
+    status: "pending",
+    notes: "Pickup within 48h",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  await assertSucceeds(alice.collection(`users/${ALICE_UID}/enquiries`).doc("enq_1").set(validEnq));
+  await assertFails(bob.collection(`users/${ALICE_UID}/enquiries`).doc("enq_1").get());
+  await assertFails(alice.collection(`users/${ALICE_UID}/enquiries`).doc("enq_bad").set({ ...validEnq, status: "accepted" }));
+  await assertSucceeds(alice.collection(`users/${ALICE_UID}/enquiries`).doc("enq_1").update({ status: "completed", updatedAt: new Date(Date.now() - 1000) }));
+  // Terminal 'completed' locks further edits
+  await assertFails(alice.collection(`users/${ALICE_UID}/enquiries`).doc("enq_1").update({ offeredPricePerQuintal: 3000, updatedAt: new Date(Date.now() - 500) }));
+});
+
 

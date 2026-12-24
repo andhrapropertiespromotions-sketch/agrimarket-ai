@@ -129,3 +129,33 @@ data class BuyerRequirement(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+@Keep
+@IgnoreExtraProperties
+data class UserProfile(
+    @DocumentId val id: String = "main",
+    val displayName: String = "",
+    val role: String = "farmer", // "farmer" or "buyer" (admin only via Firebase Auth custom claim)
+    val district: String = "Guntur",
+    val contactRef: String = "",
+    val verificationStatus: String = "unverified", // "unverified", "verified", "rejected" (admin-managed)
+    val preferredLanguage: String = "en",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class ProduceEnquiry(
+    @DocumentId val id: String = "",
+    val listingCrop: String = "",
+    val district: String = "",
+    val counterpartyName: String = "",
+    val quantityQuintals: Double = 0.0,
+    val offeredPricePerQuintal: Double = 0.0,
+    val status: String = "pending", // "pending", "accepted", "rejected", "completed"
+    val notes: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+

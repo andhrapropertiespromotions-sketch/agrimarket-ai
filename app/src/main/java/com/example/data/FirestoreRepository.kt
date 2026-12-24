@@ -374,6 +374,113 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    fun observeUserProfiles(): Flow<List<UserProfile>> =
+        observeSubcollection("profile")
+
+    fun observeEnquiries(): Flow<List<ProduceEnquiry>> =
+        observeSubcollection("enquiries")
+
+    suspend fun checkAdminClaim(): Boolean = try {
+        val user = auth.currentUser ?: return false
+        val token = user.getIdToken(false).await()
+        token.claims["admin"] == true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
+    suspend fun saveUserProfile(profile: UserProfile): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauth"}/profile/main"
+        return try {
+            val uid = requireUserId()
+            require(profile.displayName.trim().length in 2..80) { "Display name must be 2–80 characters" }
+            require(profile.role in listOf("farmer", "buyer")) { "Role must be farmer or buyer" }
+            val docRef = db.collection("users").document(uid).collection("profile").document("main")
+            path = docRef.path
+            val existing = docRef.get().await()
+            if (existing.exists()) {
+                val updates = buildMap<String, Any> {
+                    put("displayName", profile.displayName.trim())
+                    put("role", profile.role)
+                    put("district", profile.district.trim().ifBlank { "Guntur" })
+                    put("preferredLanguage", if (profile.preferredLanguage == "te") "te" else "en")
+                    if (profile.contactRef.isNotBlank()) put("contactRef", profile.contactRef.trim().take(120))
+                    put("updatedAt", FieldValue.serverTimestamp())
+                }
+                docRef.update(updates).await()
+            } else {
+                val payload = buildMap<String, Any> {
+                    put("displayName", profile.displayName.trim())
+                    put("role", profile.role)
+                    put("district", profile.district.trim().ifBlank { "Guntur" })
+                    put("verificationStatus", "unverified")
+                    put("preferredLanguage", if (profile.preferredLanguage == "te") "te" else "en")
+                    if (profile.contactRef.isNotBlank()) put("contactRef", profile.contactRef.trim().take(120))
+                    put("createdAt", FieldValue.serverTimestamp())
+                    put("updatedAt", FieldValue.serverTimestamp())
+                }
+                docRef.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addEnquiry(enquiry: ProduceEnquiry): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauth"}/enquiries"
+        return try {
+            val uid = requireUserId()
+            require(enquiry.listingCrop.trim().length in 2..60) { "Crop name required" }
+            require(enquiry.counterpartyName.trim().length in 2..100) { "Counterparty name required" }
+            require(enquiry.quantityQuintals > 0.0) { "Quantity must be positive" }
+            require(enquiry.offeredPricePerQuintal > 0.0) { "Offered price must be positive" }
+            val docRef = db.collection("users").document(uid).collection("enquiries").document()
+            path = docRef.path
+            val payload = buildMap<String, Any> {
+                put("listingCrop", enquiry.listingCrop.trim())
+                put("district", enquiry.district.trim().ifBlank { "Guntur" })
+                put("counterpartyName", enquiry.counterpartyName.trim())
+                put("quantityQuintals", enquiry.quantityQuintals)
+                put("offeredPricePerQuintal", enquiry.offeredPricePerQuintal)
+                put("status", "pending")
+                if (enquiry.notes.isNotBlank()) put("notes", enquiry.notes.trim().take(400))
+                put("createdAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateEnquiryStatus(enquiryId: String, newStatus: String): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauth"}/enquiries/$enquiryId"
+        return try {
+            val uid = requireUserId()
+            require(newStatus in listOf("pending", "accepted", "rejected", "completed")) { "Invalid status" }
+            val docRef = db.collection("users").document(uid).collection("enquiries").document(enquiryId)
+            path = docRef.path
+            docRef.update(
+                mapOf("status" to newStatus, "updatedAt" to FieldValue.serverTimestamp())
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteDocument(subcollection: String, docId: String): Result<Unit> {
         var path = "users/${auth.currentUser?.uid ?: "unauth"}/$subcollection/$docId"
         return try {

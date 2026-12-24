@@ -63,6 +63,22 @@ enum class AiReasoningMode(val label: String, val badge: String, val modelLabel:
 
 class GeminiAiService {
 
+    companion object {
+        private val UNSAFE_TAG_REGEX = Regex("(?is)<\\s*(script|iframe|object|embed)[^>]*>.*?</\\s*\\1\\s*>|<\\s*(script|iframe|object|embed)[^>]*>")
+
+        fun sanitizeAdvisoryOutput(raw: String, addDisclaimerIfMissing: Boolean = false): String {
+            val cleaned = raw.replace(UNSAFE_TAG_REGEX, "").trim()
+            if (cleaned.isEmpty()) return ""
+            if (!addDisclaimerIfMissing) return cleaned
+            val lower = cleaned.lowercase()
+            return if ("advisory" in lower || "consult" in lower || "uncertainty" in lower || "సూచన" in lower) {
+                cleaned
+            } else {
+                "$cleaned\n\nAdvisory note: Verify prices and agronomic steps with your local mandi or agricultural officer."
+            }
+        }
+    }
+
     private val systemPrompt = content {
         text(
             "You are AgriMarket Intelligence AI, an agricultural market analyst and agronomist assistant for Andhra Pradesh, India. " +
@@ -265,7 +281,7 @@ class GeminiAiService {
                     onPartial(buffer.toString())
                 }
             }
-            buffer.toString()
+            sanitizeAdvisoryOutput(buffer.toString())
         }
     }
 
@@ -338,7 +354,7 @@ class GeminiAiService {
                     onPartial(buffer.toString())
                 }
             }
-            buffer.toString()
+            sanitizeAdvisoryOutput(buffer.toString(), addDisclaimerIfMissing = true)
         }
     }
 
@@ -430,7 +446,10 @@ class GeminiAiService {
 
         val json = JSONObject(jsonStr)
         val rawDate = json.optString("testDate", "").trim()
-        val validDate = if (rawDate.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) rawDate else AgriReferenceData.todayIso()
+        val hasValidDate = rawDate.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))
+        val validDate = if (hasValidDate) rawDate else AgriReferenceData.todayIso()
+        val baseNotes = json.optString("notes", "Please verify every extracted number before saving.")
+        val finalNotes = if (hasValidDate) baseNotes else "Date unreadable — defaulted to today ($validDate); please verify. $baseNotes"
         return ScannedSoilValues(
             testDate = validDate,
             nitrogen = json.optDouble("nitrogen", -1.0),
@@ -440,7 +459,7 @@ class GeminiAiService {
             ec = json.optDouble("ec", -1.0),
             moisturePct = json.optDouble("moisturePct", -1.0),
             confidence = json.optDouble("confidence", 0.0).coerceIn(0.0, 1.0),
-            notes = json.optString("notes", "Please verify every extracted number before saving.")
+            notes = finalNotes.trim()
         )
     }
 

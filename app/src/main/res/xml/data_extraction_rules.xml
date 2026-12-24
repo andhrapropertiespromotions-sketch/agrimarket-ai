@@ -2,9 +2,15 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="imported_agmarknet.csv" />
+        <exclude domain="file" path="agmarknet_cache_AP.json" />
+        <exclude domain="file" path="agmarknet_cache_TG.json" />
+        <exclude domain="file" path="." />
         <exclude domain="sharedpref" path="." />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="imported_agmarknet.csv" />
+        <exclude domain="file" path="agmarknet_cache_AP.json" />
+        <exclude domain="file" path="agmarknet_cache_TG.json" />
+        <exclude domain="file" path="." />
     </device-transfer>
 </data-extraction-rules>

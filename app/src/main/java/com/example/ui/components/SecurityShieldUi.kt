@@ -309,7 +309,7 @@ fun SecurityDashboardSheet(
                     HorizontalDivider()
                     SettingSwitchRow(
                         title = "Block Screenshots & Previews",
-                        subtitle = "Protects screen content from capture & recents preview.",
+                        subtitle = "Hides screen from captures, recents & live screen mirroring.",
                         checked = state.screenShieldEnabled,
                         onCheckedChange = onToggleScreenShield
                     )

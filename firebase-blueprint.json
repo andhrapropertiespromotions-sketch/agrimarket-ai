@@ -139,6 +139,39 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["companyName", "crop", "district", "requiredQtyQuintals", "offeredPricePerQuintal", "contactRef", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User-scoped farmer or buyer profile; verificationStatus is admin-only.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["farmer", "buyer"] },
+        "district": { "type": "string" },
+        "contactRef": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["unverified", "verified", "rejected"] },
+        "preferredLanguage": { "type": "string", "enum": ["en", "te"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["displayName", "role", "district", "verificationStatus", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "ProduceEnquiry": {
+      "title": "ProduceEnquiry",
+      "description": "User-scoped buyer/farmer enquiry and offer lifecycle record.",
+      "type": "object",
+      "properties": {
+        "listingCrop": { "type": "string" },
+        "district": { "type": "string" },
+        "counterpartyName": { "type": "string" },
+        "quantityQuintals": { "type": "number" },
+        "offeredPricePerQuintal": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "completed"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingCrop", "district", "counterpartyName", "quantityQuintals", "offeredPricePerQuintal", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -173,6 +206,14 @@
     "/users/{userId}/buyerRequirements/{reqId}": {
       "schema": { "$ref": "#/entities/BuyerRequirement" },
       "description": "Per-user buyer procurement requirements."
+    },
+    "/users/{userId}/profile/{profileId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user farmer/buyer profile with admin-only verificationStatus."
+    },
+    "/users/{userId}/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/ProduceEnquiry" },
+      "description": "Per-user produce enquiries and buyer offers."
     }
   }
 }

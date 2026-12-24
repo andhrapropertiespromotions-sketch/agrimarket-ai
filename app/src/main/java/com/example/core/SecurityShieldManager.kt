@@ -80,7 +80,7 @@ data class SecurityShieldState(
     val isSimulatedLock: Boolean = false,
     val monitorEnabled: Boolean = true,
     val strictAutoLock: Boolean = true,
-    val screenShieldEnabled: Boolean = true,
+    val screenShieldEnabled: Boolean = false,
     val score: Int = 100,
     val totalScansRun: Int = 0,
     val lastScanTime: String = "Not scanned yet",
@@ -581,9 +581,9 @@ object SecurityShieldManager {
             SecurityCheckResult(
                 id = "flag_secure",
                 title = "Screenshot & Preview Shield",
-                detail = "Turned off — screen content may appear in screenshots.",
-                severity = CheckSeverity.WARN,
-                remediation = "Enable Screenshot Shield below to hide sensitive market records."
+                detail = "Off by default for compatibility with screen mirroring and emulator previews.",
+                severity = CheckSeverity.INFO,
+                remediation = "Turn on Screenshot Shield when viewing sensitive records in private (note: blocks screen mirroring)."
             )
         }
     }

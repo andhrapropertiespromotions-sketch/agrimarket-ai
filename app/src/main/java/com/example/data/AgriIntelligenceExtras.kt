@@ -198,22 +198,13 @@ object CsvImporter {
     private fun normalizeDate(raw: String): String? {
         val s = raw.trim()
         if (s.matches(Regex("^\\d{4}-\\d{2}-\\d{2}.*"))) return s.take(10)
-        // dd/MM/yyyy or dd-MM-yyyy
+        // dd/MM/yyyy or dd-MM-yyyy or dd-MMM-yyyy (AGMARKNET portal export format e.g. 14-Dec-2025)
         val parts = s.split("/", "-")
         if (parts.size == 3 && parts[2].length == 4) {
             val d = parts[0].toIntOrNull() ?: return null
-            val m = parts[1].toIntOrNull() ?: return null
+            val m = parts[1].toIntOrNull() ?: monthFromText(parts[1]) ?: return null
             val y = parts[2].toIntOrNull() ?: return null
             if (y in 2000..2100 && m in 1..12 && d in 1..31) {
-                return "%04d-%02d-%02d".format(Locale.US, y, m, d)
-            }
-        }
-        // dd-MMM-yyyy (AGMARKNET portal export format e.g. 14-Dec-2025)
-        if (parts.size == 3 && parts[1].length >= 3 && parts[2].length == 4) {
-            val d = parts[0].toIntOrNull() ?: return null
-            val m = monthFromText(parts[1]) ?: return null
-            val y = parts[2].toIntOrNull() ?: return null
-            if (y in 2000..2100 && d in 1..31) {
                 return "%04d-%02d-%02d".format(Locale.US, y, m, d)
             }
         }

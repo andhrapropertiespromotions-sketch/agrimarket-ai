@@ -8,6 +8,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.LanguagePreferences
 import com.example.data.AdvancedAnalyticsEngine
+import com.example.data.AgmarknetDiskCache
+import com.example.data.AgmarknetFetchBatch
 import com.example.data.AgmarknetPriceRecord
 import com.example.data.AgriReferenceData
 import com.example.data.AiReasoningMode
@@ -30,9 +32,13 @@ import com.example.data.DataGovRepository
 import com.example.data.DataQualityAnalyzer
 import com.example.data.DataQualityReport
 import com.example.data.DescriptiveStats
+import com.example.data.ExplainabilityEngine
+import com.example.data.FarmerExplanation
 import com.example.data.IsolationAnomaly
 import com.example.data.IsolationForestDetector
 import com.example.data.PdfReportExporter
+import com.example.data.ProduceEnquiry
+import com.example.data.UserProfile
 import com.example.data.XlsxExporter
 import com.example.data.XlsxImporter
 import com.example.data.DistrictWeather
@@ -50,6 +56,7 @@ import com.example.data.MissingDataGovKeyException
 import com.example.data.MspComparison
 import com.example.data.MspReference
 import com.example.data.NextYearCropRecommendation
+import com.example.data.OpenMeteoDiskCache
 import com.example.data.OpenMeteoRepository
 import com.example.data.PowerBiExportScope
 import com.example.data.PowerBiExporter
@@ -64,6 +71,9 @@ import com.example.data.SmartAlertItem
 import com.example.data.SoilReport
 import com.example.data.SupplyDemandSummary
 import com.example.data.TargetState
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.content
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -216,6 +226,15 @@ class AgriMarketViewModel(
     private val _activeAgmarknetList = MutableStateFlow<List<AgmarknetPriceRecord>>(emptyList())
     private val kccCache = mutableMapOf<TargetState, List<KccQueryRecord>>()
 
+    private val _lastAgmarknetRefreshMs = MutableStateFlow<Long?>(null)
+    val lastAgmarknetRefreshMs: StateFlow<Long?> = _lastAgmarknetRefreshMs.asStateFlow()
+
+    private val _lastFetchMeta = MutableStateFlow<AgmarknetFetchBatch?>(null)
+    val lastFetchMeta: StateFlow<AgmarknetFetchBatch?> = _lastFetchMeta.asStateFlow()
+
+    private val _isAdminUser = MutableStateFlow(false)
+    val isAdminUser: StateFlow<Boolean> = _isAdminUser.asStateFlow()
+
     private val _feedbackMessage = MutableStateFlow<String?>(null)
     val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
 
@@ -236,6 +255,11 @@ class AgriMarketViewModel(
 
     private val _syncError = MutableStateFlow<String?>(null)
     val syncError: StateFlow<String?> = _syncError.asStateFlow()
+
+    private val _procurementSummary = MutableStateFlow("")
+    fun updateProcurementSummary(summary: String) {
+        _procurementSummary.value = summary
+    }
 
     // Best-mandi transport-adjusted parameters
     private data class MandiRankParams(
@@ -290,6 +314,14 @@ class AgriMarketViewModel(
 
     val buyerRequirements: StateFlow<List<BuyerRequirement>> = repository.observeBuyerRequirements()
         .catch { err -> handleStreamError("buyer requirements", err); emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val userProfiles: StateFlow<List<UserProfile>> = repository.observeUserProfiles()
+        .catch { err -> handleStreamError("profile", err); emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val enquiries: StateFlow<List<ProduceEnquiry>> = repository.observeEnquiries()
+        .catch { err -> handleStreamError("enquiries", err); emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     private val selectionFlow = combine(
@@ -595,21 +627,53 @@ class AgriMarketViewModel(
         viewModelScope.launch { languagePrefs.setLanguage(next) }
     }
 
-    fun refreshWeather(district: ApDistrict = _selectedDistrict.value) {
+    fun loadCachedWeather(context: Context, district: ApDistrict = _selectedDistrict.value) {
+        val appCtx = context.applicationContext
+        viewModelScope.launch {
+            OpenMeteoDiskCache.loadForecast(appCtx, district.name)?.let { cached ->
+                if (_weatherState.value !is WeatherUiState.Success) {
+                    _weatherState.value = WeatherUiState.Success(cached)
+                }
+            }
+            if (archiveCache[district.name].isNullOrEmpty()) {
+                OpenMeteoDiskCache.loadArchive(appCtx, district.name)?.let { cachedArch ->
+                    archiveCache[district.name] = cachedArch
+                    if (_selectedDistrict.value.name == district.name) {
+                        _activeArchiveMap.value = cachedArch
+                        _archiveWeatherState.value = ArchiveWeatherUiState.Success(cachedArch.size, district.name)
+                    }
+                }
+            }
+        }
+    }
+
+    fun refreshWeather(district: ApDistrict = _selectedDistrict.value, context: Context? = null) {
         viewModelScope.launch {
             _weatherState.value = WeatherUiState.Loading
             weatherRepo.fetchDistrictWeather(district)
-                .onSuccess { _weatherState.value = WeatherUiState.Success(it) }
+                .onSuccess { w ->
+                    if (context != null) OpenMeteoDiskCache.saveForecast(context.applicationContext, w)
+                    _weatherState.value = WeatherUiState.Success(w)
+                }
                 .onFailure { e ->
                     Log.w(TAG, "Open-Meteo weather fetch failed", e)
-                    _weatherState.value = WeatherUiState.Error(
-                        "Unable to reach Open-Meteo API right now. Tap refresh to retry."
-                    )
+                    val fallback = context?.let { OpenMeteoDiskCache.loadForecast(it.applicationContext, district.name) }
+                    if (fallback != null) {
+                        _weatherState.value = WeatherUiState.Success(fallback)
+                    } else {
+                        _weatherState.value = WeatherUiState.Error(
+                            "Unable to reach Open-Meteo API right now. Tap refresh to retry."
+                        )
+                    }
                 }
         }
     }
 
-    fun refreshArchiveWeather(district: ApDistrict = _selectedDistrict.value, force: Boolean = false) {
+    fun refreshArchiveWeather(
+        district: ApDistrict = _selectedDistrict.value,
+        force: Boolean = false,
+        context: Context? = null
+    ) {
         val cached = archiveCache[district.name]
         if (!force && cached != null && cached.isNotEmpty()) {
             _activeArchiveMap.value = cached
@@ -620,7 +684,10 @@ class AgriMarketViewModel(
             _archiveWeatherState.value = ArchiveWeatherUiState.Loading
             weatherRepo.fetchFiveYearArchiveWeather(district)
                 .onSuccess { map ->
-                    if (map.isNotEmpty()) archiveCache[district.name] = map
+                    if (map.isNotEmpty()) {
+                        archiveCache[district.name] = map
+                        if (context != null) OpenMeteoDiskCache.saveArchive(context.applicationContext, district.name, map)
+                    }
                     if (_selectedDistrict.value.name == district.name) {
                         _activeArchiveMap.value = map
                         _archiveWeatherState.value = ArchiveWeatherUiState.Success(map.size, district.name)
@@ -628,7 +695,14 @@ class AgriMarketViewModel(
                 }
                 .onFailure { e ->
                     Log.w(TAG, "Open-Meteo 5Y archive fetch failed", e)
-                    if (_selectedDistrict.value.name == district.name) {
+                    val diskFallback = context?.let { OpenMeteoDiskCache.loadArchive(it.applicationContext, district.name) }
+                    if (diskFallback != null && diskFallback.isNotEmpty()) {
+                        archiveCache[district.name] = diskFallback
+                        if (_selectedDistrict.value.name == district.name) {
+                            _activeArchiveMap.value = diskFallback
+                            _archiveWeatherState.value = ArchiveWeatherUiState.Success(diskFallback.size, district.name)
+                        }
+                    } else if (_selectedDistrict.value.name == district.name) {
                         _archiveWeatherState.value = ArchiveWeatherUiState.Error(
                             "5Y archive weather offline; using seasonal baseline."
                         )
@@ -657,9 +731,13 @@ class AgriMarketViewModel(
         } else {
             "${snap.supplyDemand.signalTitle} (Supply Index ${"%.2f".format(snap.supplyDemand.supplyIndex)}, 7d price trend ${"%.1f".format(snap.supplyDemand.priceTrendPct)}%)"
         }
+        val refreshStatus = _lastAgmarknetRefreshMs.value?.let { ts ->
+            val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+            "Last AGMARKNET sync: ${fmt.format(Date(ts))}${if (_lastFetchMeta.value?.fromCache == true) " (cached)" else ""}"
+        } ?: if (dataGovRepo.isKeyConfigured()) "AGMARKNET sync pending" else "Pending DATA_GOV_API_KEY configuration"
         return buildString {
             appendLine("State: ${snap.state.displayName}, District: ${snap.district.name}, Mandi Yard: ${snap.mandi}, Crop: ${snap.crop.name}")
-            appendLine("Data Source Type: ${snap.latestPoint?.sourceType?.name ?: "SYNTHETIC_DEMO"} (${snap.latestPoint?.source ?: "REFERENCE_5Y_SERIES"}) | Official rows in view: ${snap.series.count { it.sourceType.isOfficial }} / ${snap.series.size} | User Firestore entries: ${snap.userObsCount} | Real Open-Meteo 5Y archive weather days: ${snap.archiveWeatherCount}")
+            appendLine("Data Source Type: ${snap.latestPoint?.sourceType?.name ?: "SYNTHETIC_DEMO"} (${snap.latestPoint?.source ?: "REFERENCE_5Y_SERIES"}) | Official rows in view: ${snap.series.count { it.sourceType.isOfficial }} / ${snap.series.size} | User Imported (USER_IMPORTED): ${snap.userObsCount} | Real Open-Meteo 5Y archive weather days: ${snap.archiveWeatherCount} | $refreshStatus")
             appendLine("Latest modal price: ₹${"%.0f".format(snap.latestPoint?.modalPrice ?: 0.0)}/q (${"%.1f".format(snap.dailyChangePct)}% daily change) on ${snap.latestPoint?.date} | Arrivals: $arrText")
             appendLine("Note: Any row tagged SYNTHETIC_DEMO is an illustrative reference baseline, NOT an official mandi price quote.")
             appendLine("5-Year Summary (${fy.totalDaysCount} daily rows): avg ₹${"%.0f".format(fy.fiveYearAvg)}, range ₹${"%.0f".format(fy.fiveYearMin)}–₹${"%.0f".format(fy.fiveYearMax)}, CAGR ${"%+.1f".format(fy.cagrPct)}%")
@@ -676,7 +754,12 @@ class AgriMarketViewModel(
             appendLine("Short-term Forecast (${fc.horizonDays}d): ${fc.trendDirection} (${"%.1f".format(fc.expectedChangePct)}%), end est ₹${"%.0f".format(fc.points.lastOrNull()?.predicted ?: 0.0)} (band ₹${"%.0f".format(fc.points.lastOrNull()?.lowerBound ?: 0.0)}–₹${"%.0f".format(fc.points.lastOrNull()?.upperBound ?: 0.0)})")
             appendLine("Walk-forward benchmarks: $bmLine")
             if (w != null) {
-                appendLine("Live Open-Meteo weather (${w.observedAt}): ${w.tempC}°C, humidity ${w.humidityPct}%, rain ${w.precipitationMm}mm, wind ${w.windKmh} km/h")
+                val mode = if (w.fromCache) "Cached Forecast" else "Live Forecast"
+                appendLine("Open-Meteo $mode (${w.observedAt}): ${w.tempC}°C, humidity ${w.humidityPct}%, rain ${w.precipitationMm}mm, wind ${w.windKmh} km/h")
+            }
+            val procCtx = _procurementSummary.value
+            if (procCtx.isNotBlank()) {
+                appendLine(procCtx)
             }
         }
     }
@@ -922,6 +1005,33 @@ class AgriMarketViewModel(
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val forecastExplanation: StateFlow<FarmerExplanation> = combine(
+        analytics,
+        dataQualityReport
+    ) { snap, qr ->
+        ExplainabilityEngine.explainForecast(
+            cropName = snap.crop.name,
+            cropNameTe = snap.crop.teluguName,
+            forecast = snap.forecast,
+            supplyDemand = snap.supplyDemand,
+            dataQuality = qr
+        )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000L),
+            ExplainabilityEngine.explainForecast(
+                cropName = defaultCropFallbackName(),
+                cropNameTe = defaultCropFallbackNameTe(),
+                forecast = initialSnapshot().forecast,
+                supplyDemand = initialSnapshot().supplyDemand,
+                dataQuality = DataQualityAnalyzer.analyze(emptyList())
+            )
+        )
+
+    private fun defaultCropFallbackName(): String = AgriReferenceData.commodities.first().name
+    private fun defaultCropFallbackNameTe(): String = AgriReferenceData.commodities.first().teluguName
+
     fun importCsvFromUri(context: Context, uri: Uri, displayName: String = "agmarknet.csv") {
         if (_importingCsv.value) return
         viewModelScope.launch {
@@ -1141,7 +1251,26 @@ class AgriMarketViewModel(
         }
     }
 
-    fun refreshAgmarknetPrices(state: TargetState = _selectedState.value, force: Boolean = false) {
+    fun loadCachedAgmarknet(context: Context, state: TargetState = _selectedState.value) {
+        viewModelScope.launch {
+            val batch = AgmarknetDiskCache.load(context.applicationContext, state) ?: return@launch
+            if (batch.records.isNotEmpty()) {
+                agmarknetCache[state] = batch.records
+                _lastFetchMeta.value = batch
+                _lastAgmarknetRefreshMs.value = batch.fetchedAtEpochMs
+                if (_selectedState.value == state) {
+                    _activeAgmarknetList.value = batch.records
+                    _agmarknetState.value = AgmarknetUiState.Success(batch.records.size, state.displayName)
+                }
+            }
+        }
+    }
+
+    fun refreshAgmarknetPrices(
+        state: TargetState = _selectedState.value,
+        force: Boolean = false,
+        context: Context? = null
+    ) {
         if (!dataGovRepo.isKeyConfigured()) {
             _agmarknetState.value = AgmarknetUiState.MissingKey
             return
@@ -1154,12 +1283,17 @@ class AgriMarketViewModel(
         }
         viewModelScope.launch {
             _agmarknetState.value = AgmarknetUiState.Loading
-            dataGovRepo.fetchAgmarknetPrices(state)
-                .onSuccess { rows ->
-                    agmarknetCache[state] = rows
+            dataGovRepo.fetchAgmarknetBatch(state)
+                .onSuccess { batch ->
+                    agmarknetCache[state] = batch.records
+                    _lastFetchMeta.value = batch
+                    _lastAgmarknetRefreshMs.value = batch.fetchedAtEpochMs
+                    if (context != null) {
+                        AgmarknetDiskCache.save(context.applicationContext, state, batch)
+                    }
                     if (_selectedState.value == state) {
-                        _activeAgmarknetList.value = rows
-                        _agmarknetState.value = AgmarknetUiState.Success(rows.size, state.displayName)
+                        _activeAgmarknetList.value = batch.records
+                        _agmarknetState.value = AgmarknetUiState.Success(batch.records.size, state.displayName)
                     }
                 }
                 .onFailure { err ->
@@ -1171,6 +1305,71 @@ class AgriMarketViewModel(
                         }
                     }
                 }
+        }
+    }
+
+    fun refreshAdminClaim() {
+        viewModelScope.launch {
+            _isAdminUser.value = repository.checkAdminClaim()
+        }
+    }
+
+    fun saveUserProfile(
+        displayName: String,
+        role: String,
+        district: String,
+        contactRef: String,
+        preferredLanguage: String
+    ) {
+        viewModelScope.launch {
+            repository.saveUserProfile(
+                UserProfile(
+                    displayName = displayName,
+                    role = role,
+                    district = district,
+                    contactRef = contactRef,
+                    preferredLanguage = preferredLanguage
+                )
+            ).onSuccess {
+                _feedbackMessage.value = "Profile saved ($role)."
+            }.onFailure { err ->
+                _syncError.value = err.localizedMessage ?: "Could not save profile."
+            }
+        }
+    }
+
+    fun addEnquiry(
+        crop: String,
+        district: String,
+        counterpartyName: String,
+        qtyQuintals: Double,
+        offeredPrice: Double,
+        notes: String
+    ) {
+        viewModelScope.launch {
+            repository.addEnquiry(
+                ProduceEnquiry(
+                    listingCrop = crop,
+                    district = district,
+                    counterpartyName = counterpartyName,
+                    quantityQuintals = qtyQuintals,
+                    offeredPricePerQuintal = offeredPrice,
+                    status = "pending",
+                    notes = notes
+                )
+            ).onSuccess {
+                _feedbackMessage.value = "Produce enquiry recorded."
+            }.onFailure { err ->
+                _syncError.value = err.localizedMessage ?: "Could not record enquiry."
+            }
+        }
+    }
+
+    fun advanceEnquiryStatus(enquiryId: String, nextStatus: String) {
+        viewModelScope.launch {
+            repository.updateEnquiryStatus(enquiryId, nextStatus)
+                .onSuccess { _feedbackMessage.value = "Enquiry marked $nextStatus." }
+                .onFailure { _syncError.value = it.localizedMessage ?: "Status update failed." }
         }
     }
 

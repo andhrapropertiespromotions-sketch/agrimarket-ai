@@ -25,6 +25,36 @@ class BilingualStrings(val code: String) {
         "5-year reference baseline prices (REFERENCE_5Y_SERIES) merged with your Firestore entries & real Open-Meteo historical/live weather.",
         "5 ఏళ్ల రిఫరెన్స్ ధరలు (REFERENCE_5Y_SERIES), మీ Firestore నమోదులు మరియు Open-Meteo వాస్తవ వాతావరణ డేటా చూపబడుతున్నాయి."
     )
+    val profileRoleTitle get() = pick("Profile & Market Role", "ప్రొఫైల్ & మార్కెట్ పాత్ర")
+    val roleFarmer get() = pick("Farmer", "రైతు")
+    val roleBuyer get() = pick("Buyer", "కొనుగోలుదారు")
+    val roleAdminVerified get() = pick("Verified Admin (Server Claim)", "ధృవీకరించబడిన అడ్మిన్")
+    val saveProfile get() = pick("Save Profile", "ప్రొఫైల్ సేవ్ చేయండి")
+    val enquiriesTitle get() = pick("Produce Enquiries", "పంట విచారణలు")
+    val addEnquiry get() = pick("New Enquiry", "కొత్త విచారణ")
+    val livePendingConfig get() = pick(
+        "Live AGMARKNET pending DATA_GOV_API_KEY configuration.",
+        "లైవ్ AGMARKNET డేటా కోసం DATA_GOV_API_KEY కాన్ఫిగర్ చేయాలి."
+    )
+    val notificationsChannelNote get() = pick(
+        "Price, rain & sync notifications enabled.",
+        "ధర, వర్షం & సింక్ నోటిఫికేషన్లు అందుబాటులో ఉన్నాయి."
+    )
+
+    // APMARKFED Procurement Intelligence strings
+    val procMenuTitle get() = pick("APMARKFED PROCUREMENT", "APMARKFED సేకరణ")
+    val procTitle get() = pick("APMARKFED Procurement", "APMARKFED సేకరణ")
+    val procTabDashboard get() = pick("Dashboard", "డ్యాష్‌బోర్డ్")
+    val procTabSeasonal get() = pick("Seasonal", "సీజన్లు")
+    val procTabDistricts get() = pick("Districts", "జిల్లాలు")
+    val procTabRbks get() = pick("RBKs", "RBK లు")
+    val procTabMandals get() = pick("Mandals", "మండలాలు")
+    val procTabCommodities get() = pick("Commodities", "పంటలు")
+    val procTabReports get() = pick("Reports", "నివేదికలు")
+    val procTotalQty get() = pick("Total Qty", "మొత్తం పరిమాణం")
+    val procAmount get() = pick("Amount", "మొత్తం విలువ")
+    val procFarmers get() = pick("Farmers", "రైతులు")
+    val procDistrictsCommodities get() = pick("Districts / Crops", "జిల్లాలు / పంటలు")
 }
 
 class VoiceSpeaker(context: Context) {

@@ -1,10 +1,14 @@
 package com.example
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,14 +26,18 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +52,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -71,6 +80,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.core.AgriNotificationHelper
+import com.example.core.AgriRefreshScheduler
 import com.example.core.BilingualStrings
 import com.example.core.LanguagePreferences
 import com.example.core.SecurityShieldManager
@@ -81,8 +92,12 @@ import com.example.data.FirestoreRepository
 import com.example.ui.AgriMarketViewModel
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.performSignOut
+import com.example.ui.components.ProfileRoleDialog
 import com.example.ui.components.SecurityDashboardSheet
 import com.example.ui.components.SecurityLockOverlay
+import com.example.ui.procurement.ProcurementScreen
+import com.example.ui.procurement.ProcurementUiState
+import com.example.ui.procurement.ProcurementViewModel
 import com.example.ui.screens.AiLabScreen
 import com.example.ui.screens.HealthScreen
 import com.example.ui.screens.MarketScreen
@@ -224,6 +239,11 @@ private fun MainWorkspace(
         }
     )
 
+    val procurementViewModel: ProcurementViewModel = viewModel(
+        key = "procurement_$uid"
+    )
+    val procurementUiState by procurementViewModel.uiState.collectAsStateWithLifecycle()
+
     val languageCode by viewModel.languageCode.collectAsStateWithLifecycle()
     val strings = remember(languageCode) { BilingualStrings(languageCode) }
     val snapshot by viewModel.analytics.collectAsStateWithLifecycle()
@@ -264,10 +284,37 @@ private fun MainWorkspace(
     val importedCsvRecords by viewModel.importedCsvRecords.collectAsStateWithLifecycle()
     val dataQualityReport by viewModel.dataQualityReport.collectAsStateWithLifecycle()
     val isolationAnomalies by viewModel.isolationAnomalies.collectAsStateWithLifecycle()
+    val userProfiles by viewModel.userProfiles.collectAsStateWithLifecycle()
+    val enquiries by viewModel.enquiries.collectAsStateWithLifecycle()
+    val isAdminUser by viewModel.isAdminUser.collectAsStateWithLifecycle()
+    val lastAgmarknetRefreshMs by viewModel.lastAgmarknetRefreshMs.collectAsStateWithLifecycle()
+    val lastFetchMeta by viewModel.lastFetchMeta.collectAsStateWithLifecycle()
+    val forecastExplanation by viewModel.forecastExplanation.collectAsStateWithLifecycle()
     val syncError by viewModel.syncError.collectAsStateWithLifecycle()
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { /* handled gracefully; helper checks grant status before posting */ }
+
     LaunchedEffect(Unit) {
+        AgriNotificationHelper.ensureChannels(context)
+        AgriRefreshScheduler.schedulePeriodicRefresh(context)
         viewModel.loadCachedCsv(context)
+        viewModel.loadCachedAgmarknet(context)
+        viewModel.loadCachedWeather(context)
+        viewModel.refreshAdminClaim()
+        procurementViewModel.ensureLoaded(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !AgriNotificationHelper.hasNotificationPermission(context)
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(procurementUiState) {
+        if (procurementUiState is ProcurementUiState.Ready) {
+            viewModel.updateProcurementSummary(procurementViewModel.buildAiContext())
+        }
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -282,6 +329,9 @@ private fun MainWorkspace(
     var selectedTab by remember { mutableIntStateOf(0) }
     var marketInitialMode by remember { mutableIntStateOf(0) }
     var showSecuritySheet by remember { mutableStateOf(false) }
+    var showProfileDialog by remember { mutableStateOf(false) }
+    var showProcurement by remember { mutableStateOf(false) }
+    var showNavMenu by remember { mutableStateOf(false) }
     val navItems = remember(languageCode) {
         listOf(
             NavItem(strings.tabOverview, Icons.Rounded.Dashboard, "nav_overview"),
@@ -292,43 +342,87 @@ private fun MainWorkspace(
         )
     }
 
+    if (showProcurement) {
+        ProcurementScreen(
+            viewModel = procurementViewModel,
+            isAdminUser = isAdminUser,
+            strings = strings,
+            onBack = { showProcurement = false },
+            onSummaryUpdated = viewModel::updateProcurementSummary
+        )
+        return
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
 
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                CenterAlignedTopAppBar(
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background
                     ),
                     navigationIcon = {
-                        Row(
-                            modifier = Modifier.padding(start = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            androidx.compose.foundation.Image(
-                                painter = painterResource(id = R.drawable.ic_agrimarket_mark_1798045827133),
-                                contentDescription = "AgriMarket AI logo",
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                            )
-                        }
-                    },
-                    title = {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("AgriMarket AI", style = MaterialTheme.typography.titleMedium)
-                            if (userEmail.isNotBlank()) {
-                                Text(
-                                    userEmail.substringBefore("@"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Box {
+                            IconButton(
+                                onClick = { showNavMenu = true },
+                                modifier = Modifier.testTag("nav_procurement")
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Menu,
+                                    contentDescription = strings.procMenuTitle,
+                                    tint = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showNavMenu,
+                                onDismissRequest = { showNavMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(strings.procMenuTitle) },
+                                    leadingIcon = { Icon(Icons.Rounded.Inventory2, contentDescription = null) },
+                                    onClick = {
+                                        showNavMenu = false
+                                        showProcurement = true
+                                    },
+                                    modifier = Modifier.testTag("menu_apmarkfed_procurement")
                                 )
                             }
                         }
                     },
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.foundation.Image(
+                                painter = painterResource(id = R.drawable.ic_agrimarket_mark_1798045827133),
+                                contentDescription = "AgriMarket AI logo",
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                            )
+                            Column {
+                                Text("AgriMarket AI", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                if (userEmail.isNotBlank()) {
+                                    Text(
+                                        userEmail.substringBefore("@"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    },
                     actions = {
+                        IconButton(
+                            onClick = { showProfileDialog = true },
+                            modifier = Modifier.testTag("profile_role_button")
+                        ) {
+                            Icon(
+                                Icons.Rounded.AccountCircle,
+                                contentDescription = strings.profileRoleTitle
+                            )
+                        }
                         IconButton(
                             onClick = { showSecuritySheet = true },
                             modifier = Modifier.testTag("security_shield_button")
@@ -394,6 +488,13 @@ private fun MainWorkspace(
                                 modifier = Modifier.testTag(item.tag)
                             )
                         }
+                        NavigationRailItem(
+                            selected = false,
+                            onClick = { showProcurement = true },
+                            icon = { Icon(Icons.Rounded.Inventory2, contentDescription = strings.procMenuTitle) },
+                            label = { Text(strings.pick("Procurement", "సేకరణ"), maxLines = 1) },
+                            modifier = Modifier.testTag("rail_apmarkfed_procurement")
+                        )
                     }
                 }
 
@@ -418,7 +519,7 @@ private fun MainWorkspace(
                             marketInitialMode = 2
                             selectedTab = 1
                         },
-                        onRefreshWeather = { viewModel.refreshWeather() },
+                        onRefreshWeather = { viewModel.refreshWeather(context = context) },
                         onGenerateBrief = viewModel::generateMarketBrief,
                         onSpeakText = { voiceSpeaker.speak(it, languageCode) },
                         onAddAlert = viewModel::addPriceAlert,
@@ -448,8 +549,8 @@ private fun MainWorkspace(
                         onSelectMandi = viewModel::selectMandi,
                         onSelectHorizon = viewModel::selectHorizon,
                         onSelectSeason = viewModel::selectSeasonFilter,
-                        onRefreshArchiveWeather = { viewModel.refreshArchiveWeather(force = true) },
-                        onRefreshAgmarknet = { viewModel.refreshAgmarknetPrices(force = true) },
+                        onRefreshArchiveWeather = { viewModel.refreshArchiveWeather(force = true, context = context) },
+                        onRefreshAgmarknet = { viewModel.refreshAgmarknetPrices(force = true, context = context) },
                         onUpdateMandiRankParams = viewModel::updateMandiRankParams,
                         onAskGeminiAboutCrop = { rec ->
                             viewModel.selectCrop(rec.crop)
@@ -555,6 +656,26 @@ private fun MainWorkspace(
             onRunDrill = SecurityShieldManager::triggerSafetyDrill,
             onManualLock = SecurityShieldManager::lockManually,
             onDismiss = { showSecuritySheet = false }
+        )
+    }
+
+    if (showProfileDialog) {
+        ProfileRoleDialog(
+            userEmail = userEmail,
+            profile = userProfiles.firstOrNull(),
+            isAdminClaim = isAdminUser,
+            defaultDistrict = snapshot.district.name,
+            defaultCrop = snapshot.crop.name,
+            languageCode = languageCode,
+            lastRefreshMs = lastAgmarknetRefreshMs,
+            lastFetchMeta = lastFetchMeta,
+            enquiries = enquiries,
+            forecastExplanation = forecastExplanation,
+            strings = strings,
+            onSaveProfile = viewModel::saveUserProfile,
+            onAddEnquiry = viewModel::addEnquiry,
+            onAdvanceEnquiryStatus = viewModel::advanceEnquiryStatus,
+            onDismiss = { showProfileDialog = false }
         )
     }
 }

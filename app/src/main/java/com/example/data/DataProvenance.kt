@@ -3,6 +3,7 @@ package com.example.data
 enum class DataSourceType(val label: String, val isOfficial: Boolean) {
     OFFICIAL_API("Official API", true),
     OFFICIAL_CSV("Official CSV/XLSX", true),
+    USER_IMPORTED("User Imported", false),
     WEATHER_API("Weather API", true),
     SYNTHETIC_DEMO("Synthetic Demo", false),
     UNKNOWN_SOURCE("Unknown Source", false);
@@ -13,7 +14,7 @@ enum class DataSourceType(val label: String, val isOfficial: Boolean) {
             "CSV_IMPORT", "XLSX_IMPORT", "OFFICIAL_CSV", "OFFICIAL_XLSX" -> OFFICIAL_CSV
             "OPEN_METEO", "OPEN_METEO_ARCHIVE", "WEATHER_API" -> WEATHER_API
             "REFERENCE_5Y_SERIES", "SYNTHETIC_DEMO", "DEMO", "SIMULATED" -> SYNTHETIC_DEMO
-            "MANUAL_USER" -> OFFICIAL_API
+            "MANUAL_USER", "USER_IMPORTED" -> USER_IMPORTED
             else -> UNKNOWN_SOURCE
         }
     }
@@ -35,7 +36,8 @@ data class DataQualityReport(
     val sourceDistribution: Map<DataSourceType, Int>,
     val hasFiveYearOfficialHistory: Boolean,
     val freshnessLabel: String,
-    val qualitySummary: String
+    val qualitySummary: String,
+    val userImportedObservations: Int = 0
 )
 
 object DataQualityAnalyzer {
@@ -68,6 +70,7 @@ object DataQualityAnalyzer {
 
         val dist = linkedMapOf<DataSourceType, Int>()
         var official = 0
+        var userImported = 0
         var synthetic = 0
         var unknown = 0
         var missingArrivals = 0
@@ -84,6 +87,7 @@ object DataQualityAnalyzer {
                     official++
                     officialDates.add(pt.date)
                 }
+                st == DataSourceType.USER_IMPORTED -> userImported++
                 st == DataSourceType.SYNTHETIC_DEMO -> synthetic++
                 else -> unknown++
             }
@@ -120,7 +124,9 @@ object DataQualityAnalyzer {
         }
 
         val summary = buildString {
-            append("$official official, $synthetic synthetic demo")
+            append("$official official")
+            if (userImported > 0) append(", $userImported user imported")
+            append(", $synthetic synthetic demo")
             if (missingArrivals > 0) append(", $missingArrivals missing arrivals")
             if (csvMissingValues > 0) append(", $csvMissingValues import missing")
             if (dupes > 0) append(", $dupes duplicates")
@@ -143,7 +149,8 @@ object DataQualityAnalyzer {
             sourceDistribution = dist,
             hasFiveYearOfficialHistory = has5YOfficial,
             freshnessLabel = freshness,
-            qualitySummary = summary
+            qualitySummary = summary,
+            userImportedObservations = userImported
         )
     }
 }
