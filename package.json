@@ -1,0 +1,21 @@
+{
+  "name": "agrimarket-intelligence-ai-backend",
+  "version": "2.0.0",
+  "description": "Shared Node.js 22 + Express backend for AgriMarket Intelligence AI 2.0 (Android & Web) and APMARKFED Procurement Intelligence.",
+  "type": "module",
+  "main": "server/index.js",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test server/test/procurement.test.js"
+  },
+  "dependencies": {
+    "compression": "^1.8.0",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "helmet": "^8.1.0"
+  }
+}

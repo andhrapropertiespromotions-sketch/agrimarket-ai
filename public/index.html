@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgriMarket Intelligence AI 2.0 — APMARKFED Procurement Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --accent-soft: rgba(34, 197, 94, 0.14);
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      padding: 1.25rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      background: #0b1220;
+    }
+    .brand h1 { margin: 0; font-size: 1.25rem; }
+    .brand p { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.875rem; }
+    .badge {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    main { max-width: 1200px; margin: 0 auto; padding: 1.5rem; display: grid; gap: 1.5rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+    }
+    .card h2 { margin: 0 0 0.75rem; font-size: 1rem; }
+    .kpi-label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-value { font-size: 1.5rem; font-weight: 700; margin-top: 0.25rem; }
+    .kpi-sub { color: var(--muted); font-size: 0.8rem; margin-top: 0.25rem; }
+    .note {
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+      padding: 0.85rem 1rem;
+      border-radius: 10px;
+      font-size: 0.85rem;
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem; }
+    input, select, button {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.875rem;
+    }
+    button { cursor: pointer; background: var(--accent); color: #052e16; font-weight: 600; border: none; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+    th, td { text-align: left; padding: 0.6rem 0.5rem; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>AgriMarket Intelligence AI 2.0</h1>
+      <p>Shared Backend &amp; APMARKFED Procurement Intelligence Portal</p>
+    </div>
+    <span id="statusBadge" class="badge">Connecting to backend…</span>
+  </header>
+
+  <main>
+    <div class="note">
+      Season-wise procurement (17 districts, 6 seasons) and RBK-wise farmer procurement (12 districts, 3 seasons) are separate reporting cuts and are never summed together.
+    </div>
+
+    <section class="grid" id="kpiGrid"></section>
+
+    <section class="card">
+      <h2>Top Districts (Season-wise Procurement)</h2>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>District</th>
+              <th class="num">Qty (MTs)</th>
+              <th class="num">Farmer Participations</th>
+              <th class="num">Amount (₹)</th>
+              <th class="num">Share %</th>
+            </tr>
+          </thead>
+          <tbody id="districtsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>RBK-wise Farmer Procurement Explorer</h2>
+      <div class="controls">
+        <input id="searchInput" type="search" placeholder="Search district, mandal, RBK..." />
+        <select id="sortSelect">
+          <option value="qty_desc">Highest Qty</option>
+          <option value="farmers_desc">Most Farmers</option>
+          <option value="amount_desc">Highest Amount</option>
+          <option value="name_asc">RBK A–Z</option>
+        </select>
+        <button id="searchBtn">Filter</button>
+      </div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>District</th>
+              <th>Mandal</th>
+              <th>RBK</th>
+              <th>Season</th>
+              <th class="num">Qty (MTs)</th>
+              <th class="num">Farmers</th>
+              <th class="num">Amount (₹)</th>
+            </tr>
+          </thead>
+          <tbody id="rbkBody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:0.75rem;">
+        <span id="rbkMeta" style="color:var(--muted);font-size:0.85rem;"></span>
+        <div style="display:flex;gap:0.5rem;">
+          <button id="prevBtn" disabled>Previous</button>
+          <button id="nextBtn" disabled>Next</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const fmtNum = (n, d = 0) => Number(n ?? 0).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+    const fmtCur = (n) => n == null ? "N/A" : "₹" + fmtNum(n, 2);
+
+    let rbkPage = 1;
+    const pageSize = 15;
+
+    async function loadDashboard() {
+      try {
+        const [ovRes, distRes] = await Promise.all([
+          fetch("/api/procurement/overview"),
+          fetch("/api/procurement/districts")
+        ]);
+        const ovData = await ovRes.json();
+        const distData = await distRes.json();
+        const ov = ovData.overview;
+
+        document.getElementById("statusBadge").textContent = `Live API • ${ov.seasonWiseRecordCount} Season / ${ov.rbkRecordCount} RBK rows`;
+
+        const kpis = [
+          { label: "Season-wise Qty", value: `${fmtNum(ov.seasonWiseQtyMts, 2)} MTs`, sub: `${ov.seasonWiseDistrictCount} districts • ${ov.seasonCount} seasons` },
+          { label: "Season-wise Participations", value: fmtNum(ov.seasonWiseFarmerParticipations), sub: `${ov.commodityCount} commodities (${ov.duplicatesRemoved} dupes removed)` },
+          { label: "Season-wise Value", value: fmtCur(ov.seasonWiseAmountRs), sub: ov.reportingPeriod },
+          { label: "RBK-wise Qty (Separate Cut)", value: `${fmtNum(ov.rbkQtyMts, 2)} MTs`, sub: `${ov.uniqueRbkCount} RBKs • ${ov.mandalCount} mandals` }
+        ];
+
+        document.getElementById("kpiGrid").innerHTML = kpis.map((k) => `
+          <div class="card">
+            <div class="kpi-label">${k.label}</div>
+            <div class="kpi-value">${k.value}</div>
+            <div class="kpi-sub">${k.sub}</div>
+          </div>
+        `).join("");
+
+        document.getElementById("districtsBody").innerHTML = distData.districts.slice(0, 10).map((d) => `
+          <tr>
+            <td>${d.rank}</td>
+            <td>${d.district}</td>
+            <td class="num">${fmtNum(d.qtyMts, 2)}</td>
+            <td class="num">${fmtNum(d.farmerParticipations)}</td>
+            <td class="num">${fmtCur(d.amountRs)}</td>
+            <td class="num">${fmtNum(d.sharePct, 1)}%</td>
+          </tr>
+        `).join("");
+
+        await loadRbks();
+      } catch (err) {
+        document.getElementById("statusBadge").textContent = "Backend Error";
+        console.error(err);
+      }
+    }
+
+    async function loadRbks() {
+      const search = document.getElementById("searchInput").value.trim();
+      const sort = document.getElementById("sortSelect").value;
+      const params = new URLSearchParams({ search, sort, page: String(rbkPage), pageSize: String(pageSize) });
+      const res = await fetch(`/api/procurement/rbks?${params}`);
+      const data = await res.json();
+
+      document.getElementById("rbkBody").innerHTML = data.items.map((r) => `
+        <tr>
+          <td>${r.district}</td>
+          <td>${r.mandal}</td>
+          <td>${r.rbk}</td>
+          <td>${r.season}</td>
+          <td class="num">${fmtNum(r.qtyMts, 2)}</td>
+          <td class="num">${fmtNum(r.farmerParticipations)}</td>
+          <td class="num">${fmtCur(r.amountRs)}</td>
+        </tr>
+      `).join("");
+
+      const totalPages = Math.max(1, Math.ceil(data.totalCount / pageSize));
+      document.getElementById("rbkMeta").textContent = `Page ${data.page} of ${totalPages} (${fmtNum(data.totalCount)} matching records)`;
+      document.getElementById("prevBtn").disabled = data.page <= 1;
+      document.getElementById("nextBtn").disabled = data.page >= totalPages;
+    }
+
+    document.getElementById("searchBtn").addEventListener("click", () => { rbkPage = 1; loadRbks(); });
+    document.getElementById("prevBtn").addEventListener("click", () => { if (rbkPage > 1) { rbkPage--; loadRbks(); } });
+    document.getElementById("nextBtn").addEventListener("click", () => { rbkPage++; loadRbks(); });
+
+    loadDashboard();
+  </script>
+</body>
+</html>
